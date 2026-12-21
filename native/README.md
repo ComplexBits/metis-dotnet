@@ -51,22 +51,37 @@ one section per function, so only the code METIS calls ends up in the library:
 - The Mersenne Twister in `src/random.c` (BSD-3-Clause) is **not compiled**,
   because `GKRAND` is off.
 
-## Signal handling
+## Thread safety: signals and random numbers
 
-Upstream GKlib traps internal errors by installing process-wide `SIGTERM` and
-`SIGABRT` handlers with `signal()` on entry to every METIS call, and raising
-those signals to unwind on errors. In a .NET process that replaces the
-runtime's own handlers during each call. On glibc it also puts them back with
-System V semantics, which drops `SA_SIGINFO` and resets them after one
-delivery. Concurrent calls race on the handler table too: in a local stress
-test with 8 threads hitting METIS error paths, the unpatched library killed
-the process with `SIGTERM`.
+Upstream GKlib keeps two pieces of state in the C library, which is
+process-wide and so shared with the .NET runtime and every other thread:
 
-`src/signal_shim.h` is force-included into the GKlib and METIS files that call
-`signal()` or `raise()` (CMake finds them; today `error.c` and `meshpart.c`).
-It redirects those calls to thread-local versions in `src/signal_shim.c`, so
-errors still unwind to the METIS function and come back as error codes, while
-the process's signal handlers are never touched. The smoke test checks both.
+- **Signal handlers.** GKlib traps internal errors by installing `SIGTERM`
+  and `SIGABRT` handlers with `signal()` on entry to every METIS call, and
+  raising those signals to unwind. That replaces the runtime's own handlers
+  during each call. On glibc it also puts them back with System V semantics,
+  which drops `SA_SIGINFO` and resets them after one delivery. In a local
+  stress test with 8 threads hitting METIS error paths, the unpatched library
+  killed the process with `SIGTERM`.
+- **Random numbers.** METIS seeds the generator on every call (with 4321 when
+  no seed is given), so results are meant to be reproducible. With the C
+  library's `rand()`, concurrent calls consume the same sequence. In a local
+  test, 238 of 240 seeded partitions run alongside other threads differed from
+  the single-threaded result.
+
+`src/gklib_shim.h` is force-included into the GKlib and METIS files that call
+`signal()`, `raise()`, `rand()` or `srand()`, directly or through GKlib's
+`RandomInRange()` macro. CMake finds them; today these are GKlib's `error.c`,
+`random.c`, `gk_util.c` and `csr.c`, and METIS's `meshpart.c`. The header
+redirects those calls to thread-local versions in `src/gklib_shim.c`. Errors
+still unwind to the METIS function and come back as error codes. Seeded calls
+are reproducible on any thread, and the process's signal handlers and `rand()`
+sequence are never touched. The upstream source itself is not modified.
+
+The shim's generator is splitmix64, so seeded partitions are reproducible
+within this package but do not match other METIS builds bit for bit. The smoke
+test checks the signal handlers, the `rand()` sequence and seed
+reproducibility.
 
 ## Building locally
 

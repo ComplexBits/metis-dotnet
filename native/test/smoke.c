@@ -4,10 +4,11 @@
  * Usage: metis_smoke <path-to-metis-library>
  *
  * Checks that idx_t and real_t have the configured widths, that the library
- * partitions and orders a small grid graph correctly, that internal errors come
- * back as error codes without touching the process's SIGTERM and SIGABRT
- * handlers, and that it exports the whole METIS_* API and nothing from GKlib or
- * METIS internals.
+ * partitions and orders a small grid graph correctly, that seeded calls are
+ * reproducible and leave the C library's rand() sequence alone, that internal
+ * errors come back as error codes without touching the process's SIGTERM and
+ * SIGABRT handlers, and that it exports the whole METIS_* API and nothing from
+ * GKlib or METIS internals.
  */
 #include <signal.h>
 #include <stdio.h>
@@ -206,6 +207,33 @@ int main(int argc, char **argv) {
                              NULL, &mesh_objval, epart, npart);
     CHECK(rc != METIS_OK, "METIS_PartMeshNodal with nparts = 0 returned METIS_OK");
     printf("METIS_PartMeshNodal error path: returned %d\n", rc);
+  }
+
+  {
+    /* The same seed must give the same partition, and METIS must not touch
+     * the C library's rand() state that the rest of the process uses. */
+    idx_t first[NVTXS], second[NVTXS], three = 3;
+    int same = 1, before, after_metis, expected;
+
+    METIS_SetDefaultOptions(options);
+    options[METIS_OPTION_SEED] = 12345;
+    srand(7);
+    before = rand();
+    rc = METIS_PartGraphKway(&nvtxs, &ncon, xadj, adjncy, NULL, NULL, NULL, &three,
+                             NULL, NULL, options, &objval, first);
+    after_metis = rand();
+    srand(7);
+    CHECK(rand() == before, "rand() is not deterministic in this C library");
+    expected = rand();
+    CHECK(after_metis == expected, "METIS changed the C library's rand() sequence");
+
+    rc |= METIS_PartGraphKway(&nvtxs, &ncon, xadj, adjncy, NULL, NULL, NULL, &three,
+                              NULL, NULL, options, &objval, second);
+    CHECK(rc == METIS_OK, "seeded METIS_PartGraphKway failed");
+    for (idx_t v = 0; v < NVTXS; v++) same &= first[v] == second[v];
+    CHECK(same, "METIS_PartGraphKway with the same seed gave different partitions");
+    if (same && after_metis == expected)
+      printf("seeded calls: reproducible, C library rand() untouched\n");
   }
 
   if (probe_intact(SIGTERM) && probe_intact(SIGABRT))
