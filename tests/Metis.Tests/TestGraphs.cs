@@ -15,6 +15,9 @@ internal static class TestGraphs
         5, 11, 6, 10, 12, 7, 11, 13, 8, 12, 14, 9, 13,
     ];
 
+    /// <summary>The graph of <see cref="ManualXadj"/> and <see cref="ManualAdjncy"/>.</summary>
+    public static MetisGraph Manual => MetisGraph.FromCsr(ManualXadj, ManualAdjncy);
+
     /// <summary>A rows × columns grid graph as an adjacency list, vertices numbered row by row.</summary>
     public static int[][] GridAdjacency(int rows, int columns)
     {

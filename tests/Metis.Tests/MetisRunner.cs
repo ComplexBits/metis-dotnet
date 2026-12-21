@@ -1,52 +1,57 @@
+using System.Numerics;
+
 namespace Metis.Tests;
 
 /// <summary>Calls the span overloads of <see cref="MetisNative"/> and checks the results by rule.</summary>
 internal static class MetisRunner
 {
-    public static int[] DefaultOptions()
-    {
-        var options = new int[MetisNative.NOptions];
-        Assert.Equal(MetisStatus.Ok, MetisNative.SetDefaultOptions(options));
-        return options;
-    }
-
     /// <summary>
-    /// Runs a METIS function and, if it succeeds, checks the result: a partition must have parts in
-    /// range, the reported cut or volume must match a recount, and parts must be connected with
-    /// <see cref="MetisOption.Contig"/>; an ordering must be a permutation and its inverse.
+    /// Runs a METIS function in the native library for <paramref name="width"/> and, if it succeeds,
+    /// checks the result: a partition must have parts in range, the reported cut or volume must match a
+    /// recount, and parts must be connected with <see cref="MetisOption.Contig"/>; an ordering must be a
+    /// permutation and its inverse.
     /// </summary>
-    public static MetisStatus RunAndCheck(MetisFunction function, MetisGraph graph, int nparts, int[] options, int[]? vsize = null)
+    public static MetisStatus RunAndCheck(IndexWidth width, MetisFunction function, MetisGraph graph, int nparts, int[] options, int[]? vsize = null)
+        => width == IndexWidth.Int32
+            ? RunAndCheck(Int32Calls.Instance, function, graph, nparts, options, vsize)
+            : RunAndCheck(Int64Calls.Instance, function, graph, nparts, options, vsize);
+
+    private static MetisStatus RunAndCheck<T>(NativeCalls<T> calls, MetisFunction function, MetisGraph graph, int nparts, int[] options, int[]? vsize)
+        where T : unmanaged, IBinaryInteger<T>
     {
         int n = graph.VertexCount;
-        int[] xadj = graph.Xadj.ToArray();
-        int[] adjncy = graph.Adjacency.ToArray();
+        T[] xadj = NativeCalls<T>.Convert(graph.Xadj);
+        T[] adjncy = NativeCalls<T>.Convert(graph.Adjacency);
+        T[] vwgt = NativeCalls<T>.Convert(graph.VertexWeights);
+        T[] nativeOptions = NativeCalls<T>.Convert(options);
         if (function == MetisFunction.NodeND)
         {
-            var perm = new int[n];
-            var iperm = new int[n];
-            var ordered = MetisNative.NodeND(xadj, adjncy, perm, iperm, graph.VertexWeights, options);
+            var perm = new T[n];
+            var iperm = new T[n];
+            var ordered = calls.NodeND(xadj, adjncy, perm, iperm, vwgt, nativeOptions);
             if (ordered == MetisStatus.Ok)
             {
-                CheckOrdering(perm, iperm);
+                CheckOrdering([.. perm.Select(int.CreateChecked)], [.. iperm.Select(int.CreateChecked)]);
             }
 
             return ordered;
         }
 
-        var part = new int[n];
-        var status = function == MetisFunction.Kway
-            ? MetisNative.PartGraphKway(xadj, adjncy, nparts, part, out int objval, graph.ConstraintCount, graph.VertexWeights, vsize, graph.EdgeWeights, options: options)
-            : MetisNative.PartGraphRecursive(xadj, adjncy, nparts, part, out objval, graph.ConstraintCount, graph.VertexWeights, vsize, graph.EdgeWeights, options: options);
+        var nativePart = new T[n];
+        var status = calls.PartGraph(
+            function == MetisFunction.Kway, xadj, adjncy, nparts, nativePart, out T objval, graph.ConstraintCount, vwgt,
+            NativeCalls<T>.Convert(vsize), NativeCalls<T>.Convert(graph.EdgeWeights), options: nativeOptions);
         if (status != MetisStatus.Ok)
         {
             return status;
         }
 
+        int[] part = [.. nativePart.Select(int.CreateChecked)];
         Assert.All(part, p => Assert.InRange(p, 0, nparts - 1));
         long expected = options[(int)MetisOption.ObjType] == (int)MetisObjective.Vol
             ? TestGraphs.CommunicationVolume(graph, part, vsize)
             : graph.ComputeEdgeCut(part);
-        Assert.Equal(expected, objval);
+        Assert.Equal(expected, long.CreateChecked(objval));
         if (options[(int)MetisOption.Contig] == 1)
         {
             for (int p = 0; p < nparts; p++)

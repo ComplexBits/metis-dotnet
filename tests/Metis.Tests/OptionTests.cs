@@ -102,14 +102,14 @@ public class OptionTests
         (MetisOption.Numbering, 2),
     ];
 
-    public static TheoryData<MetisFunction, MetisOption, int> Supported => Cases(new()
+    public static TheoryData<IndexWidth, MetisFunction, MetisOption, int> Supported => Cases(new()
     {
         [MetisFunction.Kway] = [.. s_common, .. s_partitioning, .. s_kway],
         [MetisFunction.Recursive] = [.. s_common, .. s_partitioning, .. s_recursive],
         [MetisFunction.NodeND] = [.. s_common, .. s_ordering],
     });
 
-    public static TheoryData<MetisFunction, MetisOption, int> Unsupported => Cases(new()
+    public static TheoryData<IndexWidth, MetisFunction, MetisOption, int> Unsupported => Cases(new()
     {
         [MetisFunction.Kway] =
         [
@@ -137,14 +137,15 @@ public class OptionTests
         ],
     });
 
-    private static TheoryData<MetisFunction, MetisOption, int> Cases(Dictionary<MetisFunction, (MetisOption, int)[]> byFunction)
+    private static TheoryData<IndexWidth, MetisFunction, MetisOption, int> Cases(Dictionary<MetisFunction, (MetisOption, int)[]> byFunction)
     {
-        var data = new TheoryData<MetisFunction, MetisOption, int>();
+        var data = new TheoryData<IndexWidth, MetisFunction, MetisOption, int>();
         foreach (var (function, cases) in byFunction)
         {
             foreach (var (option, value) in cases)
             {
-                data.Add(function, option, value);
+                data.Add(IndexWidth.Int32, function, option, value);
+                data.Add(IndexWidth.Int64, function, option, value);
             }
         }
 
@@ -153,29 +154,29 @@ public class OptionTests
 
     [Theory]
     [MemberData(nameof(Supported))]
-    public void SupportedValueGivesACorrectResult(MetisFunction function, MetisOption option, int value)
+    public void SupportedValueGivesACorrectResult(IndexWidth width, MetisFunction function, MetisOption option, int value)
     {
-        var options = MetisRunner.DefaultOptions();
+        var options = Int32Calls.Instance.DefaultOptions();
         options[(int)option] = value;
 
-        Assert.Equal(MetisStatus.Ok, MetisRunner.RunAndCheck(function, s_graph, 5, options));
+        Assert.Equal(MetisStatus.Ok, MetisRunner.RunAndCheck(width, function, s_graph, 5, options));
     }
 
     [Theory]
     [MemberData(nameof(Unsupported))]
-    public void UnsupportedValueIsAnInputError(MetisFunction function, MetisOption option, int value)
+    public void UnsupportedValueIsAnInputError(IndexWidth width, MetisFunction function, MetisOption option, int value)
     {
-        var options = MetisRunner.DefaultOptions();
+        var options = Int32Calls.Instance.DefaultOptions();
         options[(int)option] = value;
 
-        Assert.Equal(MetisStatus.ErrorInput, MetisRunner.RunAndCheck(function, s_graph, 5, options));
+        Assert.Equal(MetisStatus.ErrorInput, MetisRunner.RunAndCheck(width, function, s_graph, 5, options));
     }
 
     [Fact]
     public void EveryOptionIsTestedForEveryFunctionThatReadsIt()
     {
         // Numbering changes the arrays too, so BindingsTests covers it.
-        var tested = Supported.Select(row => row.Data.Item2).Append(MetisOption.Numbering).Distinct();
+        var tested = Supported.Select(row => row.Data.Item3).Append(MetisOption.Numbering).Distinct();
 
         Assert.Equal(Enum.GetValues<MetisOption>().Order(), tested.Order());
     }

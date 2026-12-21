@@ -10,12 +10,15 @@ public class OptionCombinationTests
     private const int GraphKinds = 3;
 
     [Theory]
-    [InlineData(1, false)]
-    [InlineData(1, true)]
-    [InlineData(2, true)]
-    public void KwayHandlesEveryCombination(int constraints, bool weighted)
+    [InlineData(IndexWidth.Int32, 1, false)]
+    [InlineData(IndexWidth.Int32, 1, true)]
+    [InlineData(IndexWidth.Int32, 2, true)]
+    [InlineData(IndexWidth.Int64, 1, false)]
+    [InlineData(IndexWidth.Int64, 1, true)]
+    [InlineData(IndexWidth.Int64, 2, true)]
+    public void KwayHandlesEveryCombination(IndexWidth width, int constraints, bool weighted)
     {
-        RunAll(MetisFunction.Kway, constraints, weighted,
+        RunAll(width, MetisFunction.Kway, constraints, weighted,
             (MetisOption.ObjType, [(int)MetisObjective.Cut, (int)MetisObjective.Vol]),
             (MetisOption.CType, [(int)MetisCoarsening.Rm, (int)MetisCoarsening.Shem]),
             (MetisOption.IPType, [(int)MetisInitialPartitioning.Grow, (int)MetisInitialPartitioning.MetisRb]),
@@ -26,12 +29,15 @@ public class OptionCombinationTests
     }
 
     [Theory]
-    [InlineData(1, false)]
-    [InlineData(1, true)]
-    [InlineData(2, true)]
-    public void RecursiveHandlesEveryCombination(int constraints, bool weighted)
+    [InlineData(IndexWidth.Int32, 1, false)]
+    [InlineData(IndexWidth.Int32, 1, true)]
+    [InlineData(IndexWidth.Int32, 2, true)]
+    [InlineData(IndexWidth.Int64, 1, false)]
+    [InlineData(IndexWidth.Int64, 1, true)]
+    [InlineData(IndexWidth.Int64, 2, true)]
+    public void RecursiveHandlesEveryCombination(IndexWidth width, int constraints, bool weighted)
     {
-        RunAll(MetisFunction.Recursive, constraints, weighted,
+        RunAll(width, MetisFunction.Recursive, constraints, weighted,
             (MetisOption.CType, [(int)MetisCoarsening.Rm, (int)MetisCoarsening.Shem]),
             (MetisOption.IPType, [(int)MetisInitialPartitioning.Grow, (int)MetisInitialPartitioning.Random]),
             (MetisOption.No2Hop, [0, 1]),
@@ -39,11 +45,13 @@ public class OptionCombinationTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void NodeNDHandlesEveryCombination(bool weighted)
+    [InlineData(IndexWidth.Int32, false)]
+    [InlineData(IndexWidth.Int32, true)]
+    [InlineData(IndexWidth.Int64, false)]
+    [InlineData(IndexWidth.Int64, true)]
+    public void NodeNDHandlesEveryCombination(IndexWidth width, bool weighted)
     {
-        RunAll(MetisFunction.NodeND, 1, weighted,
+        RunAll(width, MetisFunction.NodeND, 1, weighted,
             (MetisOption.CType, [(int)MetisCoarsening.Rm, (int)MetisCoarsening.Shem]),
             (MetisOption.IPType, [(int)MetisInitialPartitioning.Edge, (int)MetisInitialPartitioning.Node]),
             (MetisOption.RType, [(int)MetisRefinement.Sep2Sided, (int)MetisRefinement.Sep1Sided]),
@@ -54,7 +62,7 @@ public class OptionCombinationTests
             (MetisOption.DropEdges, [0, 1]));
     }
 
-    private static void RunAll(MetisFunction function, int constraints, bool weighted, params (MetisOption Option, int[] Values)[] choices)
+    private static void RunAll(IndexWidth width, MetisFunction function, int constraints, bool weighted, params (MetisOption Option, int[] Values)[] choices)
     {
         var graphs = Enumerable.Range(0, GraphKinds).Select(kind => Graph(kind, constraints, weighted)).ToArray();
         int combinations = choices.Aggregate(1, (count, choice) => count * choice.Values.Length);
@@ -64,7 +72,7 @@ public class OptionCombinationTests
         int maxUFactor = function == MetisFunction.NodeND ? 3000 : 500;
         for (int number = 0; number < combinations * GraphKinds; number++)
         {
-            var options = MetisRunner.DefaultOptions();
+            var options = Int32Calls.Instance.DefaultOptions();
             int rest = number / GraphKinds;
             foreach (var (option, values) in choices)
             {
@@ -82,11 +90,11 @@ public class OptionCombinationTests
 
             var graph = graphs[number % GraphKinds];
             int[]? vsize = weighted ? [.. Enumerable.Range(0, graph.VertexCount).Select(v => v % 4)] : null;
-            string description = $"{function}, graph {number % GraphKinds}, {nparts} parts, "
+            string description = $"{width} {function}, graph {number % GraphKinds}, {nparts} parts, "
                 + string.Join(", ", Enum.GetValues<MetisOption>().Where(o => options[(int)o] != -1).Select(o => $"{o}={options[(int)o]}"));
             try
             {
-                Assert.Equal(MetisStatus.Ok, MetisRunner.RunAndCheck(function, graph, nparts, options, vsize));
+                Assert.Equal(MetisStatus.Ok, MetisRunner.RunAndCheck(width, function, graph, nparts, options, vsize));
             }
             catch (Exception e)
             {
