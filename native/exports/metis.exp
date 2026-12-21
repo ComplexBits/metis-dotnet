@@ -1,0 +1,13 @@
+_METIS_PartGraphRecursive
+_METIS_PartGraphKway
+_METIS_MeshToDual
+_METIS_MeshToNodal
+_METIS_PartMeshNodal
+_METIS_PartMeshDual
+_METIS_NodeND
+_METIS_Free
+_METIS_SetDefaultOptions
+_METIS_NodeNDP
+_METIS_ComputeVertexSeparator
+_METIS_NodeRefine
+_METIS_CacheFriendlyReordering
