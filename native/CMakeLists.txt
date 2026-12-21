@@ -8,7 +8,7 @@
 # and it expects GKlib to be installed first. This file compiles the same
 # libmetis sources with portable flags and exports only the METIS_* API.
 
-cmake_minimum_required(VERSION 3.16)
+cmake_minimum_required(VERSION 3.18)
 
 # Link the C runtime statically on Windows so metis.dll needs no VC++ redist.
 # The policy default makes GKlib's older cmake_minimum_required honour it too.
@@ -53,6 +53,11 @@ foreach(_opt IN ITEMS ASSERT ASSERT2 DEBUG GDB GPROF GKRAND GKREGEX OPENMP PCRE)
 endforeach()
 add_subdirectory("${GKLIB_SOURCE_DIR}" gklib EXCLUDE_FROM_ALL)
 
+# The thread-local signal()/raise() stand-ins that signal_shim.h redirects
+# GKlib's and METIS's error trapping to (see that file for why).
+add_library(metis_signal_shim OBJECT src/signal_shim.c)
+set_target_properties(metis_signal_shim PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
 # One section per function, so the linker drops the GKlib functions METIS never
 # calls (for example the regex code that string.c pulls in) instead of whole
 # object files only.
@@ -70,13 +75,46 @@ file(GLOB _metis_sources CONFIGURE_DEPENDS "${METIS_SOURCE_DIR}/libmetis/*.c")
 # which .NET never calls.
 list(FILTER _metis_sources EXCLUDE REGEX "/frename\\.c$")
 
-add_library(metis SHARED ${_metis_sources})
+add_library(metis SHARED ${_metis_sources} $<TARGET_OBJECTS:metis_signal_shim>)
 set_target_properties(metis PROPERTIES
   OUTPUT_NAME metis
   C_STANDARD 99
   C_STANDARD_REQUIRED ON
   C_EXTENSIONS ON
   POSITION_INDEPENDENT_CODE ON)
+
+# Force-include signal_shim.h into exactly the GKlib and METIS files that call
+# signal() or raise() (today GKlib's src/error.c and METIS's meshpart.c). The
+# header includes <signal.h> first, which is only equivalent to upstream's
+# include order in files that do not set feature-test macros themselves.
+if(MSVC)
+  set(_force_include "/FI${CMAKE_CURRENT_SOURCE_DIR}/src/signal_shim.h")
+else()
+  set(_force_include "-include;${CMAKE_CURRENT_SOURCE_DIR}/src/signal_shim.h")
+endif()
+file(GLOB _gklib_sources "${GKLIB_SOURCE_DIR}/src/*.c")
+foreach(_part IN ITEMS gklib metis)
+  set(_users)
+  foreach(_src IN LISTS _${_part}_sources)
+    file(READ "${_src}" _text)
+    if(_text MATCHES "(^|[^A-Za-z0-9_])(signal|raise)[ \t]*\\(")
+      if(_text MATCHES "#[ \t]*define[ \t]+_(XOPEN|GNU|POSIX_C|DEFAULT|BSD)_SOURCE")
+        message(FATAL_ERROR "${_src} calls signal() or raise() and sets feature-test "
+          "macros, so force-including signal_shim.h would change its headers. "
+          "Review native/src/signal_shim.h before building this upstream version.")
+      endif()
+      list(APPEND _users "${_src}")
+    endif()
+  endforeach()
+  if(_part STREQUAL "gklib")
+    set_source_files_properties(${_users} TARGET_DIRECTORY GKlib
+      PROPERTIES COMPILE_OPTIONS "${_force_include}")
+  else()
+    set_source_files_properties(${_users} PROPERTIES COMPILE_OPTIONS "${_force_include}")
+  endif()
+  list(TRANSFORM _users REPLACE ".*/" "")
+  message(STATUS "Thread-local signal shim for ${_part}: ${_users}")
+endforeach()
 
 target_include_directories(metis
   PUBLIC "${METIS_SOURCE_DIR}/include"

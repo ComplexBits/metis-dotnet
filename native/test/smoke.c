@@ -4,11 +4,15 @@
  * Usage: metis_smoke <path-to-metis-library>
  *
  * Checks that idx_t and real_t have the configured widths, that the library
- * partitions and orders a small grid graph correctly, and that it exports the
- * whole METIS_* API and nothing from GKlib or METIS internals.
+ * partitions and orders a small grid graph correctly, that internal errors come
+ * back as error codes without touching the process's SIGTERM and SIGABRT
+ * handlers, and that it exports the whole METIS_* API and nothing from GKlib or
+ * METIS internals.
  */
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include <metis.h>
 
@@ -93,6 +97,39 @@ static void check_partition(const char *name, int rc, idx_t nparts, idx_t objval
   printf("%s: %ld parts, edge cut %ld\n", name, (long)nparts, (long)objval);
 }
 
+/* Handlers the test installs before calling METIS, standing in for the .NET
+ * runtime's. METIS must leave them exactly as they were. */
+#if defined(_WIN32)
+static void probe_handler(int sig) { (void)sig; }
+
+static void install_probe(int sig) { signal(sig, probe_handler); }
+
+static int probe_intact(int sig) {
+  void (*current)(int) = signal(sig, probe_handler);
+  return current == probe_handler;
+}
+#else
+static void probe_action(int sig, siginfo_t *info, void *context) {
+  (void)sig; (void)info; (void)context;
+}
+
+static void install_probe(int sig) {
+  struct sigaction sa;
+  memset(&sa, 0, sizeof(sa));
+  sigemptyset(&sa.sa_mask);
+  sa.sa_sigaction = probe_action;
+  sa.sa_flags = SA_SIGINFO | SA_RESTART;
+  sigaction(sig, &sa, NULL);
+}
+
+static int probe_intact(int sig) {
+  struct sigaction sa;
+  if (sigaction(sig, NULL, &sa) != 0) return 0;
+  return sa.sa_sigaction == probe_action && (sa.sa_flags & SA_SIGINFO) &&
+         (sa.sa_flags & SA_RESTART) && !(sa.sa_flags & SA_RESETHAND);
+}
+#endif
+
 static void check_exports(const char *path) {
 #if defined(_WIN32)
   HMODULE lib = LoadLibraryA(path);
@@ -127,6 +164,9 @@ int main(int argc, char **argv) {
   CHECK(8 * sizeof(real_t) == EXPECTED_REAL_WIDTH, "real_t is %d-bit, expected %d",
         (int)(8 * sizeof(real_t)), EXPECTED_REAL_WIDTH);
 
+  install_probe(SIGTERM);
+  install_probe(SIGABRT);
+
   build_grid(xadj, adjncy);
 
   rc = METIS_SetDefaultOptions(options);
@@ -154,6 +194,24 @@ int main(int argc, char **argv) {
       CHECK(seen[v] == 1, "METIS_NodeND perm is not a permutation at %ld", (long)v);
     printf("METIS_NodeND: valid permutation of %ld vertices\n", (long)NVTXS);
   }
+
+  {
+    /* nparts = 0 makes the inner METIS_PartGraphKway fail, and
+     * METIS_PartMeshNodal then raises GKlib's error signal internally. That
+     * must come back as an error code instead of terminating the process. */
+    idx_t ne = 2, nn = 4, bad_nparts = 0, mesh_objval = 0;
+    idx_t eptr[3] = {0, 3, 6}, eind[6] = {0, 1, 2, 1, 3, 2};
+    idx_t epart[2], npart[4];
+    rc = METIS_PartMeshNodal(&ne, &nn, eptr, eind, NULL, NULL, &bad_nparts, NULL,
+                             NULL, &mesh_objval, epart, npart);
+    CHECK(rc != METIS_OK, "METIS_PartMeshNodal with nparts = 0 returned METIS_OK");
+    printf("METIS_PartMeshNodal error path: returned %d\n", rc);
+  }
+
+  if (probe_intact(SIGTERM) && probe_intact(SIGABRT))
+    printf("signal handlers: SIGTERM and SIGABRT untouched\n");
+  CHECK(probe_intact(SIGTERM), "METIS changed the process's SIGTERM handler");
+  CHECK(probe_intact(SIGABRT), "METIS changed the process's SIGABRT handler");
 
   if (argc > 1)
     check_exports(argv[1]);

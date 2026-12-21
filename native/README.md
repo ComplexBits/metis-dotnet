@@ -51,6 +51,23 @@ one section per function, so only the code METIS calls ends up in the library:
 - The Mersenne Twister in `src/random.c` (BSD-3-Clause) is **not compiled**,
   because `GKRAND` is off.
 
+## Signal handling
+
+Upstream GKlib traps internal errors by installing process-wide `SIGTERM` and
+`SIGABRT` handlers with `signal()` on entry to every METIS call, and raising
+those signals to unwind on errors. In a .NET process that replaces the
+runtime's own handlers during each call. On glibc it also puts them back with
+System V semantics, which drops `SA_SIGINFO` and resets them after one
+delivery. Concurrent calls race on the handler table too: in a local stress
+test with 8 threads hitting METIS error paths, the unpatched library killed
+the process with `SIGTERM`.
+
+`src/signal_shim.h` is force-included into the GKlib and METIS files that call
+`signal()` or `raise()` (CMake finds them; today `error.c` and `meshpart.c`).
+It redirects those calls to thread-local versions in `src/signal_shim.c`, so
+errors still unwind to the METIS function and come back as error codes, while
+the process's signal handlers are never touched. The smoke test checks both.
+
 ## Building locally
 
 ```sh
