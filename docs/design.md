@@ -19,15 +19,26 @@ Why the library is built the way it is. The [README](../README.md) explains how 
   running with the wrong options.
 - **`LibraryImport`, not `DllImport`.** The marshalling code is generated at compile time, which works
   with trimming and native AOT. Calls are marked `cdecl`, because 32-bit Windows defaults to `stdcall`.
-- **32-bit `idx_t` and `real_t`.** They map to `int` and `float`.
+- **The array type picks the integer width.** `int` overloads call the library with a 32-bit `idx_t`, and
+  `long` overloads call the one with a 64-bit `idx_t`. Both widths share one generic implementation of the
+  input checks.
+- **`MetisGraph` is 32-bit only.** A .NET array holds fewer than 2^31 elements, so a graph built from
+  arrays only needs 64 bits when its weights add up to more than that.
 - **Assembly name `Metis.Net`, namespace `Metis`.** An assembly called `Metis.dll` would collide with
   the native `metis.dll`, because Windows file names ignore case.
 - **Mesh functions are left out.** They can be added in the same way when someone needs them.
 
 ## Native library
 
-- **One package with every platform.** Each platform gets a single file that contains METIS and GKlib,
-  so users install nothing else.
+- **One package with every platform and both integer widths.** Each platform gets two files, `metis` and
+  `metis64`, that each contain METIS and GKlib, so users install nothing else. METIS fixes the width when
+  it is compiled, so 64-bit integers need a second library. It adds about 0.2 MB per platform before
+  compression.
+- **`real_t` is 32-bit in both libraries.** METIS uses it for part weights, tolerances and balance
+  heuristics. With the same `real_t`, `metis` and `metis64` gave the same partition on every graph we
+  compared, which the tests check on a few of them, and the `float` parameters are the same in both sets
+  of overloads. With a 64-bit `real_t`, 29 of 480 test partitions differed from the 32-bit library's. With
+  weights around 2^45, where `float` rounds, the average edge cut was less than 0.1% better.
 - **METIS and GKlib are pinned git submodules, and stay unmodified.** Bug fixes are patches that the
   build applies to copies.
 - **METIS may not touch process-wide state.** GKlib replaces signal handlers and shares `rand()`

@@ -1,20 +1,21 @@
-# Native METIS library
+# Native METIS libraries
 
 This folder builds [METIS](https://github.com/KarypisLab/METIS) and
-[GKlib](https://github.com/KarypisLab/GKlib) into one shared library per
-platform for the metis-dotnet NuGet package.
+[GKlib](https://github.com/KarypisLab/GKlib) into two shared libraries per
+platform for the metis-dotnet NuGet package: `metis` with 32-bit integers and
+`metis64` with 64-bit integers.
 
-| RID           | File             | Built on                                  |
-|---------------|------------------|-------------------------------------------|
-| `win-x64`     | `metis.dll`      | `windows-2022`, MSVC, static CRT          |
-| `linux-x64`   | `libmetis.so`    | `manylinux_2_28` container (glibc 2.28+)  |
-| `linux-arm64` | `libmetis.so`    | `manylinux_2_28` container (glibc 2.28+)  |
-| `osx-x64`     | `libmetis.dylib` | `macos-15-intel`, macOS 11.0+             |
-| `osx-arm64`   | `libmetis.dylib` | `macos-15`, macOS 11.0+                   |
+| RID           | Files                                 | Built on                                  |
+|---------------|---------------------------------------|-------------------------------------------|
+| `win-x64`     | `metis.dll`, `metis64.dll`            | `windows-2022`, MSVC, static CRT          |
+| `linux-x64`   | `libmetis.so`, `libmetis64.so`        | `manylinux_2_28` container (glibc 2.28+)  |
+| `linux-arm64` | `libmetis.so`, `libmetis64.so`        | `manylinux_2_28` container (glibc 2.28+)  |
+| `osx-x64`     | `libmetis.dylib`, `libmetis64.dylib`  | `macos-15-intel`, macOS 11.0+             |
+| `osx-arm64`   | `libmetis.dylib`, `libmetis64.dylib`  | `macos-15`, macOS 11.0+                   |
 
-GKlib is linked into the library statically, and only the 13 `METIS_*` API
-functions from `metis.h` are exported, so `[LibraryImport("metis")]` finds the
-same single file on every platform.
+GKlib is linked into each library statically, and only the 13 `METIS_*` API
+functions from `metis.h` are exported, so `[LibraryImport("metis")]` and
+`[LibraryImport("metis64")]` find the same files on every platform.
 
 ## Layout
 
@@ -32,27 +33,35 @@ same single file on every platform.
   `idx_t` and `real_t` widths, and checks that only `METIS_*` is exported.
 - `test/options.c`: runs METIS with every combination of its on/off and enum
   options on small random graphs, and with the inputs that crashed unpatched
-  METIS, and checks the results.
+  METIS, and checks the results. In `metis64`, half of the cases have weights
+  that do not fit in 32 bits.
 - `licenses/`: copies of the upstream license files, shipped in the package.
   CI checks that they match the pinned submodules.
 
 ## Integer and float widths
 
 `idx_t` and `real_t` are fixed at build time and must match the types the
-.NET bindings use. They are set with `METIS_IDX_WIDTH` and `METIS_REAL_WIDTH`
-(32 or 64). The package uses the defaults, 32-bit `idx_t` (`int`) and 32-bit
-`real_t` (`float`).
+.NET bindings use. `CMakeLists.txt` builds the same sources, with the same
+patches, once for each library:
+
+| Library   | `idx_t`         | `real_t`         |
+|-----------|-----------------|------------------|
+| `metis`   | 32-bit (`int`)  | 32-bit (`float`) |
+| `metis64` | 64-bit (`long`) | 32-bit (`float`) |
+
+[docs/design.md](../docs/design.md) explains why `real_t` is 32-bit in both.
+GKlib has no type that depends on these widths, so it is compiled once.
 
 ## What ships from GKlib
 
 GKlib as a whole is `Apache-2.0 AND LGPL-2.1-or-later AND BSD-3-Clause` (see
 `licenses/GKlib/LICENSES.md`). The build links GKlib as a static archive with
-one section per function, so only the code METIS calls ends up in the library:
+one section per function, so only the code METIS calls ends up in the libraries:
 
 - `include/gk_mksort.h` (LGPL-2.1-or-later, glibc-derived sort templates)
   **does ship**, because METIS's own `libmetis/gklib.c` expands it.
 - `src/getopt.c` and `src/gkregex.c` (LGPL-2.1-or-later) **do not ship**. CI
-  fails if any of their symbols appear in the library.
+  fails if any of their symbols appear in a library.
 - The Mersenne Twister in `src/random.c` (BSD-3-Clause) is **not compiled**,
   because `GKRAND` is off.
 
@@ -90,14 +99,15 @@ reproducibility.
 
 ## Fixes to METIS
 
-METIS 5.2.1 crashes or never returns on some valid inputs, which in .NET takes
-the whole process down. Each file in `patches/` explains one bug and its fix:
+METIS 5.2.1 crashes, never returns or gives bad results on some valid inputs. In
+.NET, a crash takes the whole process down. Each file in `patches/` explains one bug and its fix:
 
 | Patch | Without it |
 |-------|------------|
 | `0001-ordering-endless-recursion.patch` | `METIS_NodeND` overflows the stack or never returns when one vertex has nearly all the weight, when nearly all vertices weigh 0, or when `UFACTOR` is 1000 or more. |
 | `0002-contiguous-empty-part.patch` | `METIS_PartGraphKway` with `CONTIG` reads before the start of an array when a part ends up empty. |
 | `0003-ordering-ignores-dropedges.patch` | `METIS_NodeND` with `DROPEDGES` reads out of bounds. The patch makes ordering ignore the option. |
+| `0004-64-bit-absolute-value.patch` | `metis64` on Windows drops the upper 32 bits of weight differences, so parts of a graph with large vertex weights end up out of balance. |
 
 Where the first patch steps in, that part of the graph is ordered with minimum
 degree instead of nested dissection. A `UFACTOR` just under 1000 still lets
@@ -122,7 +132,7 @@ cmake --install native/build --config Release --component runtime --prefix nativ
 `.github/workflows/native.yml` builds all five RIDs. It runs on pushes that
 touch `native/`, by hand, or from another workflow with `workflow_call`. Each
 job uploads an artifact named `native-<rid>` laid out as
-`runtimes/<rid>/native/<file>` plus `licenses/`, ready to merge into the
+`runtimes/<rid>/native/<files>` plus `licenses/`, ready to merge into the
 package. A separate job runs the tests with AddressSanitizer and
 UndefinedBehaviorSanitizer, and uploads nothing.
 
@@ -136,8 +146,8 @@ git -C native/external/METIS checkout <commit>
 ```
 
 If a patch no longer applies, check whether upstream fixed the bug and delete
-or redo the patch. `metis_regressions` and `metis_options_*` in `ctest` show
-whether a fix is still needed. Run them with AddressSanitizer, as CI does,
+or redo the patch. `metis_regressions`, `metis_options_*` and the same tests for
+`metis64` in `ctest` show whether a fix is still needed. Run them with AddressSanitizer, as CI does,
 because reads out of bounds do not always fail in a normal build.
 
 Check `metis.h` for changes to the options enum before bumping METIS: the

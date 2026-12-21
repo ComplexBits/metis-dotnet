@@ -4,10 +4,16 @@ using System.Runtime.InteropServices;
 namespace Metis;
 
 /// <summary>
-/// Low-level bindings to the METIS 5.2.1 graph partitioning library, built with 32-bit
-/// <c>idx_t</c> (<see cref="int"/>) and 32-bit <c>real_t</c> (<see cref="float"/>).
+/// Low-level bindings to the METIS 5.2.1 graph partitioning library.
 /// </summary>
 /// <remarks>
+/// <para>
+/// Every function has overloads for <see cref="int"/> and <see cref="long"/>. They call two builds of
+/// METIS: <c>metis</c> with a 32-bit <c>idx_t</c> and <c>metis64</c> with a 64-bit <c>idx_t</c>. Both
+/// use a 32-bit <c>real_t</c> (<see cref="float"/>). Choose <see cref="long"/> when the graph has more
+/// than <see cref="int.MaxValue"/> adjacency entries or its weights add up to more than that; otherwise
+/// <see cref="int"/> needs less memory.
+/// </para>
 /// <para>
 /// The pointer overloads match the C prototypes in <c>metis.h</c> exactly and do no checking.
 /// </para>
@@ -15,8 +21,8 @@ namespace Metis;
 /// The span overloads first check everything METIS itself does not, and that would otherwise make it
 /// read or write outside the buffers or never return: buffer sizes, the CSR structure (neighbours in
 /// range, no self-loops, every edge stored in both directions), vertex weights of at least 0 and edge
-/// weights of at least 1 whose totals fit in a 32-bit <c>idx_t</c>, and, once per process, that the
-/// loaded library is METIS 5.2 with a 32-bit <c>idx_t</c>. They then pin the spans and call the
+/// weights of at least 1 whose totals fit in <c>idx_t</c>, and, once per process, that the loaded
+/// library is METIS 5.2 with the right <c>idx_t</c>. They then pin the spans and call the
 /// pointer overloads. An empty optional span is passed to METIS as <c>NULL</c>, which selects the
 /// METIS default for that input. METIS still checks the option values and reports problems through
 /// <see cref="MetisStatus"/>.
@@ -25,7 +31,7 @@ namespace Metis;
 public static unsafe partial class MetisNative
 {
     /// <summary>
-    /// The name the native library is loaded by: <c>metis.dll</c> on Windows,
+    /// The name the 32-bit native library is loaded by: <c>metis.dll</c> on Windows,
     /// <c>libmetis.so</c> on Linux and <c>libmetis.dylib</c> on macOS.
     /// </summary>
     public const string LibraryName = "metis";

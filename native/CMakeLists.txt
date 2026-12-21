@@ -1,8 +1,10 @@
-# Builds METIS and GKlib into one self-contained shared library for the
-# metis-dotnet NuGet package: metis.dll, libmetis.so or libmetis.dylib.
+# Builds METIS and GKlib into self-contained shared libraries for the
+# metis-dotnet NuGet package: metis with 32-bit integers and metis64 with
+# 64-bit integers (metis.dll, libmetis.so or libmetis.dylib, and the same names
+# with metis64).
 #
-# GKlib is built with its own CMake project as a static archive and linked in,
-# so only the GKlib objects METIS actually uses end up in the library.
+# GKlib is built with its own CMake project as a static archive and linked into
+# both, so only the GKlib objects METIS actually uses end up in the libraries.
 # METIS's own CMake project is not used: its conf/gkbuild.cmake adds
 # -march=native (the binary would only run on CPUs like the build machine's)
 # and it expects GKlib to be installed first. This file compiles the same
@@ -22,16 +24,7 @@ set(METIS_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/external/METIS"
     CACHE PATH "METIS source tree (KarypisLab/METIS)")
 set(GKLIB_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/external/GKlib"
     CACHE PATH "GKlib source tree (KarypisLab/GKlib)")
-# The widths must match the integer and float types the .NET bindings use.
-set(METIS_IDX_WIDTH 32 CACHE STRING "Width in bits of METIS idx_t (32 or 64)")
-set(METIS_REAL_WIDTH 32 CACHE STRING "Width in bits of METIS real_t (32 or 64)")
-option(METIS_BUILD_TESTS "Build the native smoke test" ON)
-
-foreach(_var IN ITEMS METIS_IDX_WIDTH METIS_REAL_WIDTH)
-  if(NOT "${${_var}}" MATCHES "^(32|64)$")
-    message(FATAL_ERROR "${_var} must be 32 or 64, got '${${_var}}'")
-  endif()
-endforeach()
+option(METIS_BUILD_TESTS "Build the native tests" ON)
 
 foreach(_file IN ITEMS "${METIS_SOURCE_DIR}/include/metis.h" "${GKLIB_SOURCE_DIR}/CMakeLists.txt")
   if(NOT EXISTS "${_file}")
@@ -69,7 +62,7 @@ else()
 endif()
 
 #-------------------------------------------------------------------------------
-# METIS shared library
+# METIS shared libraries
 #-------------------------------------------------------------------------------
 file(GLOB _metis_sources CONFIGURE_DEPENDS "${METIS_SOURCE_DIR}/libmetis/*.c")
 # frename.c only adds Fortran-style aliases (metis_partgraphkway_ and so on),
@@ -114,18 +107,13 @@ foreach(_file IN LISTS _patched_files)
   endif()
   # Copies only when the content differs, so a new configure does not rebuild.
   configure_file("${_staging_dir}/${_file}" "${_patched_dir}/${_file}" COPYONLY)
-  list(REMOVE_ITEM _metis_sources "${METIS_SOURCE_DIR}/${_file}")
-  list(APPEND _metis_sources "${_patched_dir}/${_file}")
+  # Patched headers are found through the include directories instead.
+  if(_file MATCHES "\\.c$")
+    list(REMOVE_ITEM _metis_sources "${METIS_SOURCE_DIR}/${_file}")
+    list(APPEND _metis_sources "${_patched_dir}/${_file}")
+  endif()
 endforeach()
 message(STATUS "METIS files patched: ${_patched_files}")
-
-add_library(metis SHARED ${_metis_sources} $<TARGET_OBJECTS:metis_gklib_shim>)
-set_target_properties(metis PROPERTIES
-  OUTPUT_NAME metis
-  C_STANDARD 99
-  C_STANDARD_REQUIRED ON
-  C_EXTENSIONS ON
-  POSITION_INDEPENDENT_CODE ON)
 
 # Force-include gklib_shim.h into exactly the GKlib and METIS files that call
 # signal(), raise(), rand() or srand(), directly or through GKlib's
@@ -161,77 +149,101 @@ foreach(_part IN ITEMS gklib metis)
   message(STATUS "GKlib shim force-included into ${_part}: ${_users}")
 endforeach()
 
-target_include_directories(metis
-  PUBLIC "${METIS_SOURCE_DIR}/include"
-  PRIVATE "${METIS_SOURCE_DIR}/libmetis")
+# Adds one METIS library. The .NET bindings hard-code the types: idx_t is int in
+# metis and long in metis64, and real_t is float in both (docs/design.md says why).
+function(add_metis_library target idx_width)
+  add_library(${target} SHARED ${_metis_sources} $<TARGET_OBJECTS:metis_gklib_shim>)
+  set_target_properties(${target} PROPERTIES
+    C_STANDARD 99
+    C_STANDARD_REQUIRED ON
+    C_EXTENSIONS ON
+    POSITION_INDEPENDENT_CODE ON)
 
-# metis.h leaves the widths undefined; upstream's Makefile prepends them to the
-# header, and we pass them to everything that includes it instead.
-target_compile_definitions(metis
-  PUBLIC IDXTYPEWIDTH=${METIS_IDX_WIDTH} REALTYPEWIDTH=${METIS_REAL_WIDTH})
+  # Patched headers have to be found before the originals.
+  target_include_directories(${target}
+    PUBLIC "${_patched_dir}/include" "${METIS_SOURCE_DIR}/include"
+    PRIVATE "${METIS_SOURCE_DIR}/libmetis")
 
-# GKlib's target already carries NDEBUG/NDEBUG2, the TLS keyword, LINUX and
-# the regex/getline/execinfo feature macros; METIS needs the same ones.
-target_link_libraries(metis PRIVATE GKlib::GKlib)
+  # metis.h leaves the widths undefined; upstream's Makefile prepends them to the
+  # header, and we pass them to everything that includes it instead.
+  target_compile_definitions(${target}
+    PUBLIC IDXTYPEWIDTH=${idx_width} REALTYPEWIDTH=32)
 
-if(MSVC)
-  # _WINDLL makes METIS_API expand to __declspec(dllexport), so exactly the
-  # METIS_* functions declared in metis.h are exported from metis.dll.
-  target_compile_definitions(metis PRIVATE _WINDLL _CRT_SECURE_NO_WARNINGS)
-  target_compile_options(metis PRIVATE /Gy)
-  # The map lets CI check which GKlib code ends up in metis.dll.
-  target_link_options(metis PRIVATE /OPT:REF /OPT:ICF "/MAP:${CMAKE_CURRENT_BINARY_DIR}/metis.map")
-else()
-  target_compile_definitions(metis PRIVATE _FILE_OFFSET_BITS=64)
-  target_compile_options(metis PRIVATE -fno-strict-aliasing)
-endif()
+  # GKlib's target already carries NDEBUG/NDEBUG2, the TLS keyword, LINUX and
+  # the regex/getline/execinfo feature macros; METIS needs the same ones.
+  target_link_libraries(${target} PRIVATE GKlib::GKlib)
 
-if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-  target_link_options(metis PRIVATE
-    "LINKER:--version-script=${CMAKE_CURRENT_SOURCE_DIR}/exports/metis.map"
-    "LINKER:--no-undefined"
-    "LINKER:--gc-sections"
-    "LINKER:-z,noexecstack")
-  target_compile_options(metis PRIVATE -ffunction-sections -fdata-sections)
-  set_property(TARGET metis APPEND PROPERTY LINK_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/exports/metis.map")
-elseif(APPLE)
-  target_link_options(metis PRIVATE
-    "LINKER:-exported_symbols_list,${CMAKE_CURRENT_SOURCE_DIR}/exports/metis.exp"
-    "LINKER:-dead_strip")
-  set_property(TARGET metis APPEND PROPERTY LINK_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/exports/metis.exp")
-endif()
+  if(MSVC)
+    # _WINDLL makes METIS_API expand to __declspec(dllexport), so exactly the
+    # METIS_* functions declared in metis.h are exported from the DLL.
+    target_compile_definitions(${target} PRIVATE _WINDLL _CRT_SECURE_NO_WARNINGS)
+    target_compile_options(${target} PRIVATE /Gy)
+    # The map lets CI check which GKlib code ends up in the DLL.
+    target_link_options(${target} PRIVATE /OPT:REF /OPT:ICF "/MAP:${CMAKE_CURRENT_BINARY_DIR}/${target}.map")
+  else()
+    target_compile_definitions(${target} PRIVATE _FILE_OFFSET_BITS=64)
+    target_compile_options(${target} PRIVATE -fno-strict-aliasing)
+  endif()
 
-# The package wants exactly one file per RID, so only the runtime part
-# (the .dll, .so or .dylib) goes in the "runtime" install component.
-install(TARGETS metis
-  RUNTIME DESTINATION . COMPONENT runtime
-  LIBRARY DESTINATION . COMPONENT runtime
-  ARCHIVE DESTINATION lib COMPONENT dev)
+  if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    target_link_options(${target} PRIVATE
+      "LINKER:--version-script=${CMAKE_CURRENT_SOURCE_DIR}/exports/metis.map"
+      "LINKER:--no-undefined"
+      "LINKER:--gc-sections"
+      "LINKER:-z,noexecstack")
+    target_compile_options(${target} PRIVATE -ffunction-sections -fdata-sections)
+    set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/exports/metis.map")
+  elseif(APPLE)
+    target_link_options(${target} PRIVATE
+      "LINKER:-exported_symbols_list,${CMAKE_CURRENT_SOURCE_DIR}/exports/metis.exp"
+      "LINKER:-dead_strip")
+    set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/exports/metis.exp")
+  endif()
+
+  # The package wants exactly these files per RID, so only the runtime part
+  # (the .dll, .so or .dylib) goes in the "runtime" install component.
+  install(TARGETS ${target}
+    RUNTIME DESTINATION . COMPONENT runtime
+    LIBRARY DESTINATION . COMPONENT runtime
+    ARCHIVE DESTINATION lib COMPONENT dev)
+
+  if(METIS_BUILD_TESTS)
+    add_metis_tests(${target} ${idx_width})
+  endif()
+endfunction()
 
 #-------------------------------------------------------------------------------
-# Smoke test
+# Tests: each library gets its own set, with its name as the prefix.
 #-------------------------------------------------------------------------------
-if(METIS_BUILD_TESTS)
-  enable_testing()
-  add_executable(metis_smoke test/smoke.c)
-  target_link_libraries(metis_smoke PRIVATE metis ${CMAKE_DL_LIBS})
-  target_compile_definitions(metis_smoke PRIVATE
-    EXPECTED_IDX_WIDTH=${METIS_IDX_WIDTH} EXPECTED_REAL_WIDTH=${METIS_REAL_WIDTH})
-  add_executable(metis_options test/options.c)
-  target_link_libraries(metis_options PRIVATE metis)
-  # Keep the tests next to the library so Windows finds metis.dll.
-  set_target_properties(metis metis_smoke metis_options PROPERTIES
+function(add_metis_tests target idx_width)
+  add_executable(${target}_smoke test/smoke.c)
+  target_link_libraries(${target}_smoke PRIVATE ${target} ${CMAKE_DL_LIBS})
+  target_compile_definitions(${target}_smoke PRIVATE
+    EXPECTED_IDX_WIDTH=${idx_width} EXPECTED_REAL_WIDTH=32)
+  add_executable(${target}_options test/options.c)
+  target_link_libraries(${target}_options PRIVATE ${target})
+  # Keep the tests next to the library so Windows finds the DLL.
+  set_target_properties(${target} ${target}_smoke ${target}_options PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/bin"
     LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/bin")
-  add_test(NAME metis_smoke COMMAND metis_smoke "$<TARGET_FILE:metis>")
-  add_test(NAME metis_regressions COMMAND metis_options regressions)
+  add_test(NAME ${target}_smoke COMMAND ${target}_smoke "$<TARGET_FILE:${target}>")
+  add_test(NAME ${target}_regressions COMMAND ${target}_options regressions)
   # Every round runs all combinations of the on/off and enum options. The k-way
   # rounds are the slow ones, so each is a test of its own for ctest --parallel.
   foreach(_round RANGE 1 4)
-    add_test(NAME metis_options_kway_${_round} COMMAND metis_options kway ${_round} ${_round})
+    add_test(NAME ${target}_options_kway_${_round} COMMAND ${target}_options kway ${_round} ${_round})
   endforeach()
-  add_test(NAME metis_options_recursive COMMAND metis_options recursive 1 32)
-  add_test(NAME metis_options_nodend COMMAND metis_options nodend 1 4)
+  add_test(NAME ${target}_options_recursive COMMAND ${target}_options recursive 1 32)
+  add_test(NAME ${target}_options_nodend COMMAND ${target}_options nodend 1 4)
+endfunction()
+
+if(METIS_BUILD_TESTS)
+  enable_testing()
+endif()
+add_metis_library(metis 32)
+add_metis_library(metis64 64)
+
+if(METIS_BUILD_TESTS)
   # METIS bugs often show as endless loops, so give every test a time limit.
   get_property(_tests DIRECTORY PROPERTY TESTS)
   set_tests_properties(${_tests} PROPERTIES TIMEOUT 300)

@@ -35,7 +35,7 @@
     <PackageId>Metis.Net</PackageId>
     <Authors>knizkar</Authors>
     <Copyright>Copyright (c) 2026 Ondrej Svitek</Copyright>
-    <Description>.NET bindings for METIS, the serial graph partitioning and fill-reducing matrix ordering library from the Karypis Lab. Ships native METIS builds for Windows (x64), Linux and macOS (x64 and arm64) and a friendly API that builds CSR graphs from adjacency lists.</Description>
+    <Description>.NET bindings for METIS, the serial graph partitioning and fill-reducing matrix ordering library from the Karypis Lab. Ships native METIS builds with 32-bit and 64-bit integers for Windows (x64), Linux and macOS (x64 and arm64), and a friendly API that builds CSR graphs from adjacency lists.</Description>
     <PackageTags>metis;graph;partitioning;graph-partitioning;mesh;nested-dissection;fill-reducing;ordering;sparse;csr</PackageTags>
     <PackageProjectUrl>https://github.com/knizkar/metis-dotnet</PackageProjectUrl>
     <!--
@@ -66,7 +66,7 @@
     <MetisNativeRuntimesDir>$([MSBuild]::EnsureTrailingSlash('$(MetisNativeRuntimesDir)'))</MetisNativeRuntimesDir>
   </PropertyGroup>
 
-  <!-- The RID of the machine doing the build, used to copy the matching native library next to local builds. -->
+  <!-- The RID of the machine doing the build, used to copy the matching native libraries next to local builds. -->
   <PropertyGroup>
     <_MetisHostOS Condition="$([MSBuild]::IsOSPlatform('Windows'))">win</_MetisHostOS>
     <_MetisHostOS Condition="$([MSBuild]::IsOSPlatform('Linux'))">linux</_MetisHostOS>

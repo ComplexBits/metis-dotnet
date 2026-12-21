@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Checks that a packed Metis.Net .nupkg has everything a release needs:
-# the managed assembly for each target framework, a native METIS library for each RID,
+# the managed assembly for each target framework, both native METIS libraries for each RID,
 # the license and notice files, the README, SourceLink metadata, and a matching .snupkg.
 #
 # Usage: eng/verify-package.sh path/to/Metis.Net.X.Y.Z.nupkg
@@ -15,10 +15,15 @@ required=(
   lib/net10.0/Metis.Net.dll
   lib/net10.0/Metis.Net.xml
   runtimes/win-x64/native/metis.dll
+  runtimes/win-x64/native/metis64.dll
   runtimes/linux-x64/native/libmetis.so
+  runtimes/linux-x64/native/libmetis64.so
   runtimes/linux-arm64/native/libmetis.so
+  runtimes/linux-arm64/native/libmetis64.so
   runtimes/osx-x64/native/libmetis.dylib
+  runtimes/osx-x64/native/libmetis64.dylib
   runtimes/osx-arm64/native/libmetis.dylib
+  runtimes/osx-arm64/native/libmetis64.dylib
   LICENSE
   THIRD-PARTY-NOTICES.txt
   README.md
