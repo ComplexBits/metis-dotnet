@@ -194,20 +194,56 @@ public class GraphConstructionTests
     [Fact]
     public void WeightTotalsThatOverflowIdxAreRejected()
     {
-        // METIS sums weights in its 32-bit idx_t and overflows its own buffers when they do not fit.
-        Assert.Throws<InvalidOperationException>(() => MetisGraph.FromEdges(2, [(0, 1)], vertexWeights: [int.MaxValue, 1]));
-        Assert.Throws<InvalidOperationException>(() => MetisGraph.FromEdges(2, [(0, 1, int.MaxValue)]));
+        // METIS sums weights in its 64-bit idx_t and overflows its own buffers when they do not fit.
+        Assert.Throws<InvalidOperationException>(() => new MetisGraphBuilder(1).SetVertexWeight(0, long.MaxValue).EnsureVertexCount(2).Build());
+        Assert.Throws<InvalidOperationException>(() => new MetisGraphBuilder(2).AddEdge(0, 1, long.MaxValue).Build());
 
-        var vertex = Assert.Throws<ArgumentException>(() => MetisGraph.FromCsr([0, 1, 2], [1, 0], vertexWeights: [int.MaxValue, 1]));
-        var edge = Assert.Throws<ArgumentException>(() => MetisGraph.FromCsr([0, 1, 2], [1, 0], edgeWeights: [int.MaxValue, int.MaxValue]));
+        var vertex = Assert.Throws<ArgumentException>(() => MetisGraph.FromCsr([0, 1, 2], [1, 0], new[] { long.MaxValue, 1 }, default));
+        var edge = Assert.Throws<ArgumentException>(() => MetisGraph.FromCsr([0, 1, 2], [1, 0], default, new[] { long.MaxValue, long.MaxValue }));
         Assert.Equal("vertexWeights", vertex.ParamName);
         Assert.Equal("edgeWeights", edge.ParamName);
 
         var builder = new MetisGraphBuilder(constraintCount: 2);
-        builder.AddVertex([int.MaxValue, 1]);
+        builder.AddVertex([long.MaxValue, 1]);
         builder.AddVertex([1, 1]);
         var constraint = Assert.Throws<InvalidOperationException>(builder.Build);
         Assert.Contains("constraint 0", constraint.Message);
+    }
+
+    [Fact]
+    public void BuilderKeepsWeightsOver32Bits()
+    {
+        var builder = new MetisGraphBuilder(1, constraintCount: 2).SetVertexWeight(0, 5_000_000_000);
+        builder.AddVertex(6_000_000_000);
+        builder.AddVertex([7_000_000_000, 1]);
+        var graph = builder.AddEdge(0, 1, 8_000_000_000).AddEdge(1, 2).Build();
+
+        Assert.Equal([5_000_000_000, 5_000_000_000, 6_000_000_000, 6_000_000_000, 7_000_000_000, 1], graph.VertexWeights.ToArray());
+        Assert.Equal([8_000_000_000, 8_000_000_000, 1, 1], graph.EdgeWeights.ToArray());
+        Assert.Equal(8_000_000_000, graph.ComputeEdgeCut([0, 1, 1]));
+    }
+
+    [Fact]
+    public void FromCsrAcceptsIntAndLongWeights()
+    {
+        int[] xadj = [0, 1, 2], adjncy = [1, 0];
+
+        var narrow = MetisGraph.FromCsr(xadj, adjncy, new[] { 3, 4 }, new[] { 5, 5 });
+        var wide = MetisGraph.FromCsr(xadj, adjncy, new long[] { 3_000_000_000, 4 }, new long[] { 5_000_000_000, 5_000_000_000 });
+
+        Assert.Equal([3, 4], narrow.VertexWeights.ToArray());
+        Assert.Equal([5, 5], narrow.EdgeWeights.ToArray());
+        Assert.Equal([3_000_000_000, 4], wide.VertexWeights.ToArray());
+        Assert.Equal([5_000_000_000, 5_000_000_000], wide.EdgeWeights.ToArray());
+    }
+
+    [Fact]
+    public void FromCsrRejectsBadLongWeights()
+    {
+        Assert.Throws<ArgumentException>(() => MetisGraph.FromCsr([0, 1, 2], [1, 0], new[] { 1L }, default));
+        Assert.Throws<ArgumentException>(() => MetisGraph.FromCsr([0, 1, 2], [1, 0], new[] { 1L, -1L }, default));
+        Assert.Throws<ArgumentException>(() => MetisGraph.FromCsr([0, 1, 2], [1, 0], default, new[] { 0L, 0L }));
+        Assert.Throws<ArgumentException>(() => MetisGraph.FromCsr([0, 1, 2], [1, 0], default, new[] { 1L << 32, 1L << 33 }));
     }
 
     [Fact]

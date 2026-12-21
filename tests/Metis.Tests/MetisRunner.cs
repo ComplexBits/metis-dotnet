@@ -23,7 +23,7 @@ internal static class MetisRunner
         T[] xadj = NativeCalls<T>.Convert(graph.Xadj);
         T[] adjncy = NativeCalls<T>.Convert(graph.Adjacency);
         T[] vwgt = NativeCalls<T>.Convert(graph.VertexWeights);
-        T[] nativeOptions = NativeCalls<T>.Convert(options);
+        T[] nativeOptions = NativeCalls<T>.Convert<int>(options);
         if (function == MetisFunction.NodeND)
         {
             var perm = new T[n];
@@ -40,7 +40,7 @@ internal static class MetisRunner
         var nativePart = new T[n];
         var status = calls.PartGraph(
             function == MetisFunction.Kway, xadj, adjncy, nparts, nativePart, out T objval, graph.ConstraintCount, vwgt,
-            NativeCalls<T>.Convert(vsize), NativeCalls<T>.Convert(graph.EdgeWeights), options: nativeOptions);
+            NativeCalls<T>.Convert<int>(vsize), NativeCalls<T>.Convert(graph.EdgeWeights), options: nativeOptions);
         if (status != MetisStatus.Ok)
         {
             return status;

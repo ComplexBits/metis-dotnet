@@ -22,8 +22,12 @@ Why the library is built the way it is. The [README](../README.md) explains how 
 - **The array type picks the integer width.** `int` overloads call the library with a 32-bit `idx_t`, and
   `long` overloads call the one with a 64-bit `idx_t`. Both widths share one generic implementation of the
   input checks.
-- **`MetisGraph` is 32-bit only.** A .NET array holds fewer than 2^31 elements, so a graph built from
-  arrays only needs 64 bits when its weights add up to more than that.
+- **`MetisGraph` has `long` weights and `int` indices, and picks the library itself.** A .NET array holds
+  fewer than 2^31 elements, so only weight totals need 64 bits. It switches to `metis64` when a total is
+  over a third of `int.MaxValue`, because METIS multiplies totals by up to 3. Other graphs use the 32-bit
+  library, which needs less memory.
+- **The builder has only `long` weight parameters.** With `int` overloads beside them, calls such as
+  `AddVertex([1, 2])` would not compile in C# 12, the default for .NET 8 projects.
 - **Assembly name `Metis.Net`, namespace `Metis`.** An assembly called `Metis.dll` would collide with
   the native `metis.dll`, because Windows file names ignore case.
 - **Mesh functions are left out.** They can be added in the same way when someone needs them.

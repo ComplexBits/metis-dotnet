@@ -226,7 +226,7 @@ public class PartitionTests
         AssertValid(graph, partition, 2);
         for (int c = 0; c < 2; c++)
         {
-            var weights = new int[2];
+            var weights = new long[2];
             for (int v = 0; v < graph.VertexCount; v++)
             {
                 weights[partition[v]] += graph.VertexWeights[2 * v + c];
