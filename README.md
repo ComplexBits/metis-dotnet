@@ -12,7 +12,8 @@ inputs that crash or hang METIS 5.2.1.
 | Linux (glibc 2.28 or later) | `linux-x64`, `linux-arm64` |
 | macOS | `osx-x64`, `osx-arm64` |
 
-Targets .NET 8 and .NET 10. METIS is built with 32-bit integers (`idx_t`) and 32-bit floats (`real_t`).
+Targets .NET 8 and .NET 10. The package has two builds of METIS, with 32-bit and with 64-bit integers
+(`idx_t`). See [64-bit integers](#64-bit-integers). Both use 32-bit floats (`real_t`).
 
 ## Install
 
@@ -106,14 +107,37 @@ sparse matrix.
 `METIS_SetDefaultOptions` for code that already works with METIS arrays, in two forms. The pointer
 overloads match `metis.h` exactly and check nothing. The span overloads first check buffer sizes, the
 CSR structure (no self-loops, every edge stored in both directions), the weights, and that the loaded
-native library is the METIS 5.2 build with 32-bit `idx_t` that this package ships, because METIS
-itself would corrupt memory or hang on such input. Both return a `MetisStatus`; the high-level API
+native library is a METIS 5.2 build with the right `idx_t`, like the ones this package ships, because
+METIS itself would corrupt memory or hang on such input. Both return a `MetisStatus`; the high-level API
 above turns errors into `MetisException`.
+
+### 64-bit integers
+
+Every `MetisNative` function takes either `int` or `long` arrays. `int` calls the 32-bit library `metis`,
+and `long` calls the 64-bit library `metis64`:
+
+```csharp
+long[] xadj = [0, 2, 4, 6, 8];
+long[] adjncy = [1, 3, 0, 2, 1, 3, 0, 2];
+long[] edgeWeights = [.. Enumerable.Repeat(5_000_000_000, 8)];
+var part = new long[4];
+
+MetisStatus status = MetisNative.PartGraphKway(xadj, adjncy, 2, part, out long edgeCut, adjwgt: edgeWeights);
+```
+
+Use `long` when the vertex weights or the edge weights (counted in both directions) add up to more than
+2,147,483,647, or when your data is `long` already. Otherwise use `int`, which needs less memory.
+METIS also multiplies vertex weight totals internally: in our test, recursive bisection cut about 10% more
+edges when an `int` total was close to that limit.
+
+- The span overloads take at most 2,147,483,591 adjacency entries, because a .NET array cannot hold more.
+  For a larger graph, put the data in native memory and call the `long*` overloads, which check nothing.
+- `MetisGraph` always uses the 32-bit library.
 
 ## Licenses
 
 The managed code in this repository is licensed under the Apache License, Version 2.0 (see
-[LICENSE](LICENSE)), like METIS and GKlib, from which the package's native library is built, so the
+[LICENSE](LICENSE)), like METIS and GKlib, from which the package's native libraries are built, so the
 package license is `Apache-2.0`. GKlib's sort header `gk_mksort.h` is derived from the GNU C Library's
 qsort, and upstream GKlib marks it LGPL-2.1-or-later. [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt),
 which is also included in the package, has the upstream notices and license texts.
@@ -123,7 +147,7 @@ which is also included in the package, has the upstream notices and license text
 Requires the .NET 10 SDK (and the .NET 8 runtime to run the `net8.0` tests).
 
 ```shell
-# Put a native METIS build for your machine in runtimes/<rid>/native/ (see native/), then:
+# Put the native METIS builds for your machine in runtimes/<rid>/native/ (see native/), then:
 dotnet test --project tests/Metis.Tests
 ```
 

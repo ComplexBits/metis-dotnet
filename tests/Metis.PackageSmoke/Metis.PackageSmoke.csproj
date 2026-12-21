@@ -2,7 +2,7 @@
 
   <!--
     A tiny app that uses the packed Metis.Net package the way a consumer would. CI publishes it for
-    one RID, which copies the native library next to the app, and runs it. Not part of Metis.sln.
+    one RID, which copies the native libraries next to the app, and runs it. Not part of Metis.sln.
 
       dotnet publish tests/Metis.PackageSmoke -r linux-x64 -p:MetisPackageVersion=1.2.3 -o out
       dotnet out/Metis.PackageSmoke.dll

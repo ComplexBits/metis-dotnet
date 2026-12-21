@@ -2,16 +2,21 @@
 
   <!--
     Packaging for src/Metis: one NuGet package with the managed assembly for every target framework,
-    the native METIS library for every supported RID under runtimes/<rid>/native/, the Apache-2.0 license,
+    the native METIS libraries for every supported RID under runtimes/<rid>/native/, the Apache-2.0 license,
     the METIS and GKlib Apache-2.0 notices, and the README.
   -->
   <ItemGroup Condition="'$(IsMetisPackageProject)' == 'true'">
-    <!-- RIDs the package must contain, and the file name METIS has on each. -->
+    <!-- RIDs the package must contain, and the file names METIS has on each (32-bit and 64-bit integers). -->
     <MetisNativeRuntime Include="win-x64" NativeFile="metis.dll" />
+    <MetisNativeRuntime Include="win-x64" NativeFile="metis64.dll" />
     <MetisNativeRuntime Include="linux-x64" NativeFile="libmetis.so" />
+    <MetisNativeRuntime Include="linux-x64" NativeFile="libmetis64.so" />
     <MetisNativeRuntime Include="linux-arm64" NativeFile="libmetis.so" />
+    <MetisNativeRuntime Include="linux-arm64" NativeFile="libmetis64.so" />
     <MetisNativeRuntime Include="osx-x64" NativeFile="libmetis.dylib" />
+    <MetisNativeRuntime Include="osx-x64" NativeFile="libmetis64.dylib" />
     <MetisNativeRuntime Include="osx-arm64" NativeFile="libmetis.dylib" />
+    <MetisNativeRuntime Include="osx-arm64" NativeFile="libmetis64.dylib" />
 
     <None Include="$(RepoRoot)LICENSE" Pack="true" PackagePath="" Visible="false" />
     <None Include="$(RepoRoot)THIRD-PARTY-NOTICES.txt" Pack="true" PackagePath="" Visible="false" />
@@ -22,8 +27,8 @@
           Pack="true" PackagePath="runtimes/" Visible="false" />
 
     <!--
-      Local builds and project references: copy the native library for the build machine next to the
-      managed assembly, so tests and samples load it without going through a package.
+      Local builds and project references: copy the native libraries for the build machine next to the
+      managed assembly, so tests and samples load them without going through a package.
     -->
     <None Include="$(MetisNativeRuntimesDir)$(MetisHostRid)/native/*" Exclude="$(MetisNativeRuntimesDir)$(MetisHostRid)/native/*.pdb"
           Pack="false" CopyToOutputDirectory="PreserveNewest" Link="%(Filename)%(Extension)" Visible="false" />
@@ -41,7 +46,7 @@
                                   Condition="!Exists('$(MetisNativeRuntimesDir)%(Identity)/native/%(NativeFile)')" />
     </ItemGroup>
     <Error Condition="'@(_MetisMissingNativeRuntime)' != ''"
-           Text="The METIS package needs a native library for every RID, but these are missing under $(MetisNativeRuntimesDir): @(_MetisMissingNativeRuntime->'%(Identity)/native/%(NativeFile)', ', '). Download the native-* artifacts from the native workflow into the repository root, or pass -p:AllowMissingNativeRuntimes=true for a local experiment." />
+           Text="The METIS package needs both native libraries for every RID, but these are missing under $(MetisNativeRuntimesDir): @(_MetisMissingNativeRuntime->'%(Identity)/native/%(NativeFile)', ', '). Download the native-* artifacts from the native workflow into the repository root, or pass -p:AllowMissingNativeRuntimes=true for a local experiment." />
   </Target>
 
 </Project>
