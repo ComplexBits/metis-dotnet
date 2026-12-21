@@ -3,7 +3,7 @@
 .NET bindings for [METIS](https://github.com/KarypisLab/METIS), the serial graph partitioning and
 fill-reducing matrix ordering library from the Karypis Lab. One NuGet package carries the managed
 assembly and native METIS 5.2.1 builds for every supported platform, so there is nothing else to install.
-The builds include [fixes](https://github.com/knizkar/metis-dotnet/tree/main/native#fixes-to-metis) for
+The builds include [fixes](https://github.com/ComplexBits/metis-dotnet/tree/main/native#fixes-to-metis) for
 inputs that crash or hang METIS 5.2.1.
 
 | Platform | RIDs |
@@ -97,7 +97,7 @@ ReadOnlySpan<int> iperm = ordering.InversePermutation;
 
 ## Samples
 
-[samples/](https://github.com/knizkar/metis-dotnet/tree/main/samples) has four small console apps:
+[samples/](https://github.com/ComplexBits/metis-dotnet/tree/main/samples) has four small console apps:
 partitioning a grid, balancing services across servers, splitting a triangle mesh, and reordering a
 sparse matrix.
 

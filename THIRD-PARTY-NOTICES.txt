@@ -32,7 +32,7 @@ number state with other threads. rand() there is a splitmix64 generator, so
 seeded results differ from other METIS builds.
 
 The build scripts are in the native/ directory of
-https://github.com/knizkar/metis-dotnet at the git tag that matches this
+https://github.com/ComplexBits/metis-dotnet at the git tag that matches this
 package version. The native libraries are separate shared libraries that the
 managed assembly loads at run time, so you can replace them with your own
 builds of the same METIS version.

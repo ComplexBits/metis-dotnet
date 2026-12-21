@@ -5,7 +5,7 @@
 #
 # One-time setup:
 #   1. On nuget.org, under your account's Trusted Publishing page, add a policy for
-#      repository owner "knizkar", repository "metis-dotnet" and workflow file "publish.yml".
+#      repository owner "ComplexBits", repository "metis-dotnet" and workflow file "publish.yml".
 #      For a private repository the policy must be used within 7 days of creating it, after which
 #      it stays active.
 #   2. In this repository's settings, under Secrets and variables > Actions > Variables, add

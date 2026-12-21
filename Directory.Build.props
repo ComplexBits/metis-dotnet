@@ -37,7 +37,7 @@
     <Copyright>Copyright (c) 2026 Ondrej Svitek</Copyright>
     <Description>.NET bindings for METIS, the serial graph partitioning and fill-reducing matrix ordering library from the Karypis Lab. Ships native METIS builds with 32-bit and 64-bit integers for Windows (x64), Linux and macOS (x64 and arm64), and a friendly API that builds CSR graphs from adjacency lists.</Description>
     <PackageTags>metis;graph;partitioning;graph-partitioning;mesh;nested-dissection;fill-reducing;ordering;sparse;csr</PackageTags>
-    <PackageProjectUrl>https://github.com/knizkar/metis-dotnet</PackageProjectUrl>
+    <PackageProjectUrl>https://github.com/ComplexBits/metis-dotnet</PackageProjectUrl>
     <!--
       The managed code and the bundled native METIS and GKlib code are all Apache-2.0. GKlib's
       glibc-derived sort header (gk_mksort.h), which upstream marks LGPL-2.1-or-later, is described
