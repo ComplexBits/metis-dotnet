@@ -46,10 +46,25 @@ internal static class MetisCalls
         // validated, and check that the loaded library is the METIS build the bindings expect.
         // An edgeless graph gets a one-element adjacency array, so METIS receives a valid pointer.
         int[] adjncy = graph.EdgeCount == 0 ? new int[1] : graph.RawAdjacency;
-        int objval;
-        MetisStatus status = kway
-            ? MetisNative.PartGraphKway(graph.RawXadj, adjncy, partCount, part, out objval, ncon, graph.RawVertexWeights, default, graph.RawEdgeWeights, tpwgts, ubvec, opts)
-            : MetisNative.PartGraphRecursive(graph.RawXadj, adjncy, partCount, part, out objval, ncon, graph.RawVertexWeights, default, graph.RawEdgeWeights, tpwgts, ubvec, opts);
+        long objval;
+        MetisStatus status;
+        if (graph.Needs64Bit)
+        {
+            long[] xadj64 = Widen(graph.RawXadj), adjncy64 = Widen(adjncy), opts64 = Widen(opts), part64 = new long[n];
+            status = kway
+                ? MetisNative.PartGraphKway(xadj64, adjncy64, partCount, part64, out objval, ncon, graph.RawVertexWeights, default, graph.RawEdgeWeights, tpwgts, ubvec, opts64)
+                : MetisNative.PartGraphRecursive(xadj64, adjncy64, partCount, part64, out objval, ncon, graph.RawVertexWeights, default, graph.RawEdgeWeights, tpwgts, ubvec, opts64);
+            part = Narrow(part64);
+        }
+        else
+        {
+            int[] vwgt = Narrow(graph.RawVertexWeights), adjwgt = Narrow(graph.RawEdgeWeights);
+            status = kway
+                ? MetisNative.PartGraphKway(graph.RawXadj, adjncy, partCount, part, out int objval32, ncon, vwgt, default, adjwgt, tpwgts, ubvec, opts)
+                : MetisNative.PartGraphRecursive(graph.RawXadj, adjncy, partCount, part, out objval32, ncon, vwgt, default, adjwgt, tpwgts, ubvec, opts);
+            objval = objval32;
+        }
+
         MetisException.ThrowIfFailed(status, kway ? "METIS_PartGraphKway" : "METIS_PartGraphRecursive");
         return new GraphPartition(partCount, objval, graph.ComputeEdgeCut(part), part);
     }
@@ -92,9 +107,44 @@ internal static class MetisCalls
             Set(opts, MetisOption.RType, (int?)options.Refinement);
         }
 
-        MetisStatus status = MetisNative.NodeND(graph.RawXadj, graph.RawAdjacency, perm, iperm, graph.RawVertexWeights, opts);
+        MetisStatus status;
+        if (graph.Needs64Bit)
+        {
+            long[] perm64 = new long[n], iperm64 = new long[n];
+            status = MetisNative.NodeND(Widen(graph.RawXadj), Widen(graph.RawAdjacency), perm64, iperm64, graph.RawVertexWeights, Widen(opts));
+            perm = Narrow(perm64);
+            iperm = Narrow(iperm64);
+        }
+        else
+        {
+            status = MetisNative.NodeND(graph.RawXadj, graph.RawAdjacency, perm, iperm, Narrow(graph.RawVertexWeights), opts);
+        }
+
         MetisException.ThrowIfFailed(status, "METIS_NodeND");
         return new GraphOrdering(perm, iperm);
+    }
+
+    internal static long[] Widen(ReadOnlySpan<int> values)
+    {
+        var result = new long[values.Length];
+        for (int i = 0; i < result.Length; i++)
+        {
+            result[i] = values[i];
+        }
+
+        return result;
+    }
+
+    /// <summary>Copies values that are known to fit in 32 bits.</summary>
+    private static int[] Narrow(ReadOnlySpan<long> values)
+    {
+        var result = new int[values.Length];
+        for (int i = 0; i < result.Length; i++)
+        {
+            result[i] = (int)values[i];
+        }
+
+        return result;
     }
 
     private static void ValidatePartitionOptions(PartitionOptions? options, int partCount, int ncon, bool kway)

@@ -6,13 +6,20 @@ internal static class CsrValidation
     private const string AdjacencyParam = "adjacency";
     private const string EdgeWeightsParam = "edgeWeights";
 
+    /// <summary>
+    /// The largest weight total for which the 32-bit library is used. METIS multiplies totals by up to 3,
+    /// which overflows its <c>idx_t</c> for larger ones and gives worse results.
+    /// </summary>
+    private const int Largest32BitTotal = int.MaxValue / 3;
+
     // Parameter names match MetisGraph.FromCsr, so exceptions name the caller's arguments.
     public static void Validate(
         ReadOnlySpan<int> xadj,
         ReadOnlySpan<int> adjacency,
-        ReadOnlySpan<int> vertexWeights,
-        ReadOnlySpan<int> edgeWeights,
-        int constraintCount)
+        ReadOnlySpan<long> vertexWeights,
+        ReadOnlySpan<long> edgeWeights,
+        int constraintCount,
+        out bool needs64Bit)
     {
         if (xadj.IsEmpty)
         {
@@ -88,45 +95,51 @@ internal static class CsrValidation
         }
 
         CheckSymmetric(n, xadj, adjacency, edgeWeights);
-        if (FindWeightOverflow(vertexWeights, constraintCount, edgeWeights) is { } overflow)
+        if (FindWeightOverflow(vertexWeights, constraintCount, edgeWeights, out needs64Bit) is { } overflow)
         {
             throw new ArgumentException(overflow.Message, overflow.Vertex ? nameof(vertexWeights) : nameof(edgeWeights));
         }
     }
 
     /// <summary>
-    /// METIS adds up the vertex weights of each constraint, and all edge weights, in its 32-bit
-    /// <c>idx_t</c>, and overflows its own buffers when a total does not fit. Returns a description
-    /// of the first total that is too large, or <see langword="null"/>.
+    /// METIS adds up the vertex weights of each constraint, and all edge weights, in <c>idx_t</c>, and
+    /// overflows its own buffers when a total does not fit. Returns a description of the first total that
+    /// is too large for 64 bits, or <see langword="null"/>, and whether a total is too large for the
+    /// 32-bit library.
     /// </summary>
-    public static (string Message, bool Vertex)? FindWeightOverflow(ReadOnlySpan<int> vertexWeights, int constraintCount, ReadOnlySpan<int> edgeWeights)
+    public static (string Message, bool Vertex)? FindWeightOverflow(
+        ReadOnlySpan<long> vertexWeights, int constraintCount, ReadOnlySpan<long> edgeWeights, out bool needs64Bit)
     {
+        needs64Bit = false;
         for (int c = 0; c < constraintCount && !vertexWeights.IsEmpty; c++)
         {
-            long total = 0;
+            Int128 total = 0;
             for (int i = c; i < vertexWeights.Length; i += constraintCount)
             {
                 total += vertexWeights[i];
             }
 
-            if (total > int.MaxValue)
+            if (total > long.MaxValue)
             {
                 string which = constraintCount > 1 ? $" for constraint {c}" : string.Empty;
-                return ($"The vertex weights{which} add up to {total}, which does not fit in METIS's 32-bit idx_t.", true);
+                return ($"The vertex weights{which} add up to {total}, which does not fit in METIS's 64-bit idx_t.", true);
             }
+
+            needs64Bit |= total > Largest32BitTotal;
         }
 
-        long edgeTotal = 0;
-        foreach (int w in edgeWeights)
+        Int128 edgeTotal = 0;
+        foreach (long w in edgeWeights)
         {
             edgeTotal += w;
         }
 
-        if (edgeTotal > int.MaxValue)
+        if (edgeTotal > long.MaxValue)
         {
-            return ($"The edge weights add up to {edgeTotal} (counting both directions of each edge), which does not fit in METIS's 32-bit idx_t.", false);
+            return ($"The edge weights add up to {edgeTotal} (counting both directions of each edge), which does not fit in METIS's 64-bit idx_t.", false);
         }
 
+        needs64Bit |= edgeTotal > Largest32BitTotal;
         return null;
     }
 
@@ -134,7 +147,7 @@ internal static class CsrValidation
     /// Checks that every (u, v, w) entry has a matching (v, u, w) entry and that no row repeats a
     /// neighbour, by comparing each sorted row with the matching sorted row of the transpose.
     /// </summary>
-    private static void CheckSymmetric(int n, ReadOnlySpan<int> xadj, ReadOnlySpan<int> adjncy, ReadOnlySpan<int> adjwgt)
+    private static void CheckSymmetric(int n, ReadOnlySpan<int> xadj, ReadOnlySpan<int> adjncy, ReadOnlySpan<long> adjwgt)
     {
         int m = adjncy.Length;
         bool weighted = !adjwgt.IsEmpty;
@@ -176,7 +189,7 @@ internal static class CsrValidation
         }
 
         var tRows = new int[m];
-        var tWeights = weighted ? new int[m] : null;
+        var tWeights = weighted ? new long[m] : null;
         var cursor = tStart.AsSpan(0, n).ToArray();
         for (int u = 0; u < n; u++)
         {

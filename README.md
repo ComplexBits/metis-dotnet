@@ -113,6 +113,10 @@ above turns errors into `MetisException`.
 
 ### 64-bit integers
 
+`MetisGraph` takes `long` weights and picks the library itself: it uses the 64-bit one when a weight total
+is over 715,827,882, a third of the 32-bit maximum. Pass `long` weights through `MetisGraphBuilder` or
+`FromCsr`. `FromEdges` and `FromAdjacencyList` take `int` weights.
+
 Every `MetisNative` function takes either `int` or `long` arrays. `int` calls the 32-bit library `metis`,
 and `long` calls the 64-bit library `metis64`:
 
@@ -130,9 +134,8 @@ Use `long` when the vertex weights or the edge weights (counted in both directio
 METIS also multiplies vertex weight totals internally: in our test, recursive bisection cut about 10% more
 edges when an `int` total was close to that limit.
 
-- The span overloads take at most 2,147,483,591 adjacency entries, because a .NET array cannot hold more.
-  For a larger graph, put the data in native memory and call the `long*` overloads, which check nothing.
-- `MetisGraph` always uses the 32-bit library.
+The span overloads take at most 2,147,483,591 adjacency entries, because a .NET array cannot hold more.
+For a larger graph, put the data in native memory and call the `long*` overloads, which check nothing.
 
 ## Licenses
 

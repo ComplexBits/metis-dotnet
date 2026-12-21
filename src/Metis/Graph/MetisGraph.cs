@@ -10,7 +10,11 @@ namespace Metis;
 /// stored in both directions. Build one from an adjacency list with
 /// <see cref="FromAdjacencyList(IReadOnlyList{IEnumerable{int}}, IReadOnlyList{int}?)"/>, from an edge
 /// list with <see cref="FromEdges(int, IEnumerable{ValueTuple{int, int}}, IReadOnlyList{int}?)"/>,
-/// from existing CSR arrays with <see cref="FromCsr"/>, or incrementally with <see cref="MetisGraphBuilder"/>.
+/// from existing CSR arrays with <see cref="FromCsr(ReadOnlySpan{int}, ReadOnlySpan{int}, ReadOnlySpan{int}, ReadOnlySpan{int}, int)"/>, or incrementally with <see cref="MetisGraphBuilder"/>.
+/// </para>
+/// <para>
+/// Weights are <see cref="long"/>. When they add up to more than the 32-bit METIS library can handle, the
+/// methods use the 64-bit library that is also in the package. Nothing else changes.
 /// </para>
 /// <para>Instances are immutable and safe to share between threads.</para>
 /// </remarks>
@@ -18,10 +22,10 @@ public sealed class MetisGraph
 {
     private readonly int[] _xadj;
     private readonly int[] _adjncy;
-    private readonly int[]? _vwgt;
-    private readonly int[]? _adjwgt;
+    private readonly long[]? _vwgt;
+    private readonly long[]? _adjwgt;
 
-    internal MetisGraph(int vertexCount, int constraintCount, int[] xadj, int[] adjncy, int[]? vertexWeights, int[]? edgeWeights)
+    internal MetisGraph(int vertexCount, int constraintCount, int[] xadj, int[] adjncy, long[]? vertexWeights, long[]? edgeWeights, bool needs64Bit)
     {
         VertexCount = vertexCount;
         ConstraintCount = constraintCount;
@@ -29,6 +33,7 @@ public sealed class MetisGraph
         _adjncy = adjncy;
         _vwgt = vertexWeights;
         _adjwgt = edgeWeights;
+        Needs64Bit = needs64Bit;
     }
 
     /// <summary>Number of vertices.</summary>
@@ -56,13 +61,13 @@ public sealed class MetisGraph
     /// The vertex weights (<c>vwgt</c>), <see cref="ConstraintCount"/> per vertex, or empty when
     /// <see cref="HasVertexWeights"/> is false.
     /// </summary>
-    public ReadOnlySpan<int> VertexWeights => _vwgt;
+    public ReadOnlySpan<long> VertexWeights => _vwgt;
 
     /// <summary>
     /// The edge weights (<c>adjwgt</c>), parallel to <see cref="Adjacency"/>, or empty when
     /// <see cref="HasEdgeWeights"/> is false.
     /// </summary>
-    public ReadOnlySpan<int> EdgeWeights => _adjwgt;
+    public ReadOnlySpan<long> EdgeWeights => _adjwgt;
 
     /// <summary>The neighbours of a vertex, in ascending order.</summary>
     public ReadOnlySpan<int> GetNeighbors(int vertex)
@@ -162,6 +167,15 @@ public sealed class MetisGraph
         return builder.Build();
     }
 
+    /// <inheritdoc cref="FromCsr(ReadOnlySpan{int}, ReadOnlySpan{int}, ReadOnlySpan{long}, ReadOnlySpan{long}, int)"/>
+    public static MetisGraph FromCsr(
+        ReadOnlySpan<int> xadj,
+        ReadOnlySpan<int> adjacency,
+        ReadOnlySpan<int> vertexWeights = default,
+        ReadOnlySpan<int> edgeWeights = default,
+        int constraintCount = 1)
+        => FromCsr(xadj, adjacency, MetisCalls.Widen(vertexWeights), MetisCalls.Widen(edgeWeights), constraintCount);
+
     /// <summary>
     /// Creates a graph from CSR arrays in METIS format, after checking that they describe a valid
     /// undirected graph. The arrays are copied.
@@ -175,19 +189,20 @@ public sealed class MetisGraph
     public static MetisGraph FromCsr(
         ReadOnlySpan<int> xadj,
         ReadOnlySpan<int> adjacency,
-        ReadOnlySpan<int> vertexWeights = default,
-        ReadOnlySpan<int> edgeWeights = default,
+        ReadOnlySpan<long> vertexWeights,
+        ReadOnlySpan<long> edgeWeights,
         int constraintCount = 1)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(constraintCount, 1);
-        CsrValidation.Validate(xadj, adjacency, vertexWeights, edgeWeights, constraintCount);
+        CsrValidation.Validate(xadj, adjacency, vertexWeights, edgeWeights, constraintCount, out bool needs64Bit);
         return new MetisGraph(
             xadj.Length - 1,
             constraintCount,
             xadj.ToArray(),
             adjacency.ToArray(),
             vertexWeights.IsEmpty ? null : vertexWeights.ToArray(),
-            edgeWeights.IsEmpty ? null : edgeWeights.ToArray());
+            edgeWeights.IsEmpty ? null : edgeWeights.ToArray(),
+            needs64Bit);
     }
 
     /// <summary>
@@ -253,9 +268,12 @@ public sealed class MetisGraph
 
     internal int[] RawAdjacency => _adjncy;
 
-    internal int[]? RawVertexWeights => _vwgt;
+    internal long[]? RawVertexWeights => _vwgt;
 
-    internal int[]? RawEdgeWeights => _adjwgt;
+    internal long[]? RawEdgeWeights => _adjwgt;
+
+    /// <summary>Whether the weights add up to more than the 32-bit library can handle.</summary>
+    internal bool Needs64Bit { get; }
 
     private static MetisGraphBuilder CreateBuilder(int vertexCount, IReadOnlyList<int>? vertexWeights)
     {

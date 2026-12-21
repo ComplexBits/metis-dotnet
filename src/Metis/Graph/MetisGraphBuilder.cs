@@ -22,13 +22,13 @@ public sealed class MetisGraphBuilder
 {
     private readonly List<int> _from = [];
     private readonly List<int> _to = [];
-    private readonly List<int> _edgeWeights = [];
-    private readonly List<int> _vertexWeights = [];
+    private readonly List<long> _edgeWeights = [];
+    private readonly List<long> _vertexWeights = [];
     private bool _hasEdgeWeights;
     private bool _hasVertexWeights;
 
     /// <summary>Creates a builder.</summary>
-    /// <param name="vertexCount">Number of vertices to start with, numbered from 0. More can be added with <see cref="AddVertex(int)"/>.</param>
+    /// <param name="vertexCount">Number of vertices to start with, numbered from 0. More can be added with <see cref="AddVertex(long)"/>.</param>
     /// <param name="constraintCount">
     /// Number of weights per vertex (the <c>ncon</c> balancing constraints in METIS). Use 1 unless you
     /// balance several quantities at once.
@@ -53,7 +53,7 @@ public sealed class MetisGraphBuilder
 
     /// <summary>Adds a vertex and returns its index.</summary>
     /// <param name="weight">The vertex weight, used for every constraint. Must not be negative.</param>
-    public int AddVertex(int weight = 1)
+    public int AddVertex(long weight = 1)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(weight);
         for (int c = 0; c < ConstraintCount; c++)
@@ -67,7 +67,7 @@ public sealed class MetisGraphBuilder
 
     /// <summary>Adds a vertex with one weight per constraint and returns its index.</summary>
     /// <param name="weights">Exactly <see cref="ConstraintCount"/> weights. None may be negative.</param>
-    public int AddVertex(ReadOnlySpan<int> weights)
+    public int AddVertex(ReadOnlySpan<long> weights)
     {
         int vertex = AddVertex();
         SetVertexWeights(vertex, weights);
@@ -87,7 +87,7 @@ public sealed class MetisGraphBuilder
     }
 
     /// <summary>Sets the weight of a vertex for every constraint.</summary>
-    public MetisGraphBuilder SetVertexWeight(int vertex, int weight)
+    public MetisGraphBuilder SetVertexWeight(int vertex, long weight)
     {
         CheckVertex(vertex, nameof(vertex));
         ArgumentOutOfRangeException.ThrowIfNegative(weight);
@@ -101,7 +101,7 @@ public sealed class MetisGraphBuilder
     }
 
     /// <summary>Sets one weight per constraint for a vertex.</summary>
-    public MetisGraphBuilder SetVertexWeights(int vertex, ReadOnlySpan<int> weights)
+    public MetisGraphBuilder SetVertexWeights(int vertex, ReadOnlySpan<long> weights)
     {
         CheckVertex(vertex, nameof(vertex));
         if (weights.Length != ConstraintCount)
@@ -123,7 +123,7 @@ public sealed class MetisGraphBuilder
     /// <param name="u">One end of the edge.</param>
     /// <param name="v">The other end. Must differ from <paramref name="u"/>.</param>
     /// <param name="weight">The edge weight. Must be at least 1.</param>
-    public MetisGraphBuilder AddEdge(int u, int v, int weight = 1)
+    public MetisGraphBuilder AddEdge(int u, int v, long weight = 1)
     {
         CheckVertex(u, nameof(u));
         CheckVertex(v, nameof(v));
@@ -143,7 +143,7 @@ public sealed class MetisGraphBuilder
     /// <summary>Builds the graph. The builder can keep being used afterwards.</summary>
     /// <exception cref="InvalidOperationException">
     /// An edge was added twice with different weights, or the vertex or edge weights add up to more
-    /// than METIS's 32-bit <c>idx_t</c> can hold.
+    /// than METIS's 64-bit <c>idx_t</c> can hold.
     /// </exception>
     public MetisGraph Build()
     {
@@ -168,11 +168,12 @@ public sealed class MetisGraphBuilder
         }
 
         var adjncy = new int[2 * added];
-        var adjwgt = new int[2 * added];
+        var adjwgt = new long[2 * added];
         var cursor = xadj.AsSpan(0, n).ToArray();
         for (int e = 0; e < added; e++)
         {
-            int u = _from[e], v = _to[e], w = _edgeWeights[e];
+            int u = _from[e], v = _to[e];
+            long w = _edgeWeights[e];
             int pu = cursor[u]++;
             adjncy[pu] = v;
             adjwgt[pu] = w;
@@ -213,20 +214,20 @@ public sealed class MetisGraphBuilder
 
         xadj[n] = write;
         Array.Resize(ref adjncy, write);
-        int[]? edgeWeights = null;
+        long[]? edgeWeights = null;
         if (_hasEdgeWeights)
         {
             Array.Resize(ref adjwgt, write);
             edgeWeights = adjwgt;
         }
 
-        int[]? vertexWeights = _hasVertexWeights ? [.. _vertexWeights] : null;
-        if (CsrValidation.FindWeightOverflow(vertexWeights, ConstraintCount, edgeWeights) is { } overflow)
+        long[]? vertexWeights = _hasVertexWeights ? [.. _vertexWeights] : null;
+        if (CsrValidation.FindWeightOverflow(vertexWeights, ConstraintCount, edgeWeights, out bool needs64Bit) is { } overflow)
         {
             throw new InvalidOperationException(overflow.Message);
         }
 
-        return new MetisGraph(n, ConstraintCount, xadj, adjncy, vertexWeights, edgeWeights);
+        return new MetisGraph(n, ConstraintCount, xadj, adjncy, vertexWeights, edgeWeights, needs64Bit);
     }
 
     private void AppendDefaultVertexWeights(int vertices)

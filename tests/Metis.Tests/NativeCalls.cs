@@ -34,7 +34,8 @@ internal abstract class NativeCalls<T>
         return options;
     }
 
-    public static T[] Convert(ReadOnlySpan<int> values)
+    public static T[] Convert<TValue>(ReadOnlySpan<TValue> values)
+        where TValue : unmanaged, IBinaryInteger<TValue>
     {
         var result = new T[values.Length];
         for (int i = 0; i < result.Length; i++)

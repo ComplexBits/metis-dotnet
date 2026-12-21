@@ -18,7 +18,7 @@ public abstract class BindingsTests<T>
 
     private protected static T[] ManualAdjncy() => Values(TestGraphs.ManualAdjncy);
 
-    private protected static T[] Values(params int[] values) => NativeCalls<T>.Convert(values);
+    private protected static T[] Values(params int[] values) => NativeCalls<T>.Convert<int>(values);
 
     private static int[] ToInt32(T[] values) => [.. values.Select(int.CreateChecked)];
 

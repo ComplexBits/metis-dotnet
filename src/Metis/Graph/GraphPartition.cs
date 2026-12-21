@@ -5,7 +5,7 @@ public sealed class GraphPartition
 {
     private readonly int[] _parts;
 
-    internal GraphPartition(int partCount, int objectiveValue, long edgeCut, int[] parts)
+    internal GraphPartition(int partCount, long objectiveValue, long edgeCut, int[] parts)
     {
         PartCount = partCount;
         ObjectiveValue = objectiveValue;
@@ -20,7 +20,7 @@ public sealed class GraphPartition
     /// The value METIS minimized: the edge cut, or the total communication volume when
     /// <see cref="PartitionOptions.Objective"/> is <see cref="PartitionObjective.CommunicationVolume"/>.
     /// </summary>
-    public int ObjectiveValue { get; }
+    public long ObjectiveValue { get; }
 
     /// <summary>Total weight of the edges whose ends are in different parts.</summary>
     public long EdgeCut { get; }
