@@ -1,0 +1,82 @@
+# Native METIS library
+
+This folder builds [METIS](https://github.com/KarypisLab/METIS) and
+[GKlib](https://github.com/KarypisLab/GKlib) into one shared library per
+platform for the metis-dotnet NuGet package.
+
+| RID           | File             | Built on                                  |
+|---------------|------------------|-------------------------------------------|
+| `win-x64`     | `metis.dll`      | `windows-2022`, MSVC, static CRT          |
+| `linux-x64`   | `libmetis.so`    | `manylinux_2_28` container (glibc 2.28+)  |
+| `linux-arm64` | `libmetis.so`    | `manylinux_2_28` container (glibc 2.28+)  |
+| `osx-x64`     | `libmetis.dylib` | `macos-15-intel`, macOS 11.0+             |
+| `osx-arm64`   | `libmetis.dylib` | `macos-15`, macOS 11.0+                   |
+
+GKlib is linked into the library statically, and only the 13 `METIS_*` API
+functions from `metis.h` are exported, so `[LibraryImport("metis")]` finds the
+same single file on every platform.
+
+## Layout
+
+- `external/METIS`, `external/GKlib`: upstream source, pinned as git
+  submodules. METIS reports itself as 5.2.1.
+- `CMakeLists.txt`: the build. GKlib is built with its own CMake project as a
+  static archive. METIS's CMake project is not used, because its
+  `conf/gkbuild.cmake` adds `-march=native` (the binary would only run on CPUs
+  like the build machine's) and expects GKlib to be installed first.
+- `exports/`: the export lists for the Linux and macOS linkers. On Windows,
+  `METIS_API` exports the same functions.
+- `test/smoke.c`: partitions and orders a small grid graph, checks the
+  `idx_t` and `real_t` widths, and checks that only `METIS_*` is exported.
+- `licenses/`: copies of the upstream license files, shipped in the package.
+  CI checks that they match the pinned submodules.
+
+## Integer and float widths
+
+`idx_t` and `real_t` are fixed at build time and must match the types the
+.NET bindings use. They are set with `METIS_IDX_WIDTH` and `METIS_REAL_WIDTH`
+(32 or 64). The package uses the defaults, 32-bit `idx_t` (`int`) and 32-bit
+`real_t` (`float`).
+
+## What ships from GKlib
+
+GKlib as a whole is `Apache-2.0 AND LGPL-2.1-or-later AND BSD-3-Clause` (see
+`licenses/GKlib/LICENSES.md`). The build links GKlib as a static archive with
+one section per function, so only the code METIS calls ends up in the library:
+
+- `include/gk_mksort.h` (LGPL-2.1-or-later, glibc-derived sort templates)
+  **does ship**, because METIS's own `libmetis/gklib.c` expands it.
+- `src/getopt.c` and `src/gkregex.c` (LGPL-2.1-or-later) **do not ship**. CI
+  fails if any of their symbols appear in the library.
+- The Mersenne Twister in `src/random.c` (BSD-3-Clause) is **not compiled**,
+  because `GKRAND` is off.
+
+## Building locally
+
+```sh
+git submodule update --init
+cmake -S native -B native/build -DCMAKE_BUILD_TYPE=Release
+cmake --build native/build --config Release --parallel
+ctest --test-dir native/build -C Release --output-on-failure
+cmake --install native/build --config Release --component runtime --prefix native/out --strip
+```
+
+## CI
+
+`.github/workflows/native.yml` builds all five RIDs. It runs on pushes that
+touch `native/`, by hand, or from another workflow with `workflow_call`. Each
+job uploads an artifact named `native-<rid>` laid out as
+`runtimes/<rid>/native/<file>` plus `licenses/`, ready to merge into the
+package.
+
+## Updating METIS or GKlib
+
+```sh
+git -C native/external/METIS fetch --depth 1 origin <commit>
+git -C native/external/METIS checkout <commit>
+# same for native/external/GKlib, then refresh native/licenses/ if CI says
+# the license files changed
+```
+
+Check `metis.h` for changes to the options enum before bumping METIS: the
+.NET bindings hard-code the option slot numbers.

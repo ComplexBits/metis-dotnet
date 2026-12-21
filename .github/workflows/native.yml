@@ -1,0 +1,139 @@
+# Builds the native METIS library (METIS + GKlib, one shared library) for every
+# runtime identifier the NuGet package supports.
+#
+# Each job uploads an artifact named native-<rid> laid out as
+#   runtimes/<rid>/native/<metis.dll | libmetis.so | libmetis.dylib>
+#   licenses/<upstream license texts>
+# so other workflows can call this one and download native-* into the package.
+name: native
+
+on:
+  push:
+    paths:
+      - 'native/**'
+      - '.gitmodules'
+      - '.github/workflows/native.yml'
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    name: ${{ matrix.rid }}
+    runs-on: ${{ matrix.os }}
+    # Linux builds run in manylinux_2_28 (glibc 2.28) so the library loads on
+    # every distro .NET supports; other jobs leave this empty and run on the host.
+    container: ${{ matrix.container }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - rid: win-x64
+            os: windows-2022
+            file: metis.dll
+            cmake-args: -A x64
+          - rid: linux-x64
+            os: ubuntu-24.04
+            container: quay.io/pypa/manylinux_2_28_x86_64
+            file: libmetis.so
+          - rid: linux-arm64
+            os: ubuntu-24.04-arm
+            container: quay.io/pypa/manylinux_2_28_aarch64
+            file: libmetis.so
+          - rid: osx-x64
+            os: macos-15-intel
+            file: libmetis.dylib
+            cmake-args: -DCMAKE_OSX_ARCHITECTURES=x86_64 -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
+          - rid: osx-arm64
+            os: macos-15
+            file: libmetis.dylib
+            cmake-args: -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
+
+    steps:
+      - name: Install git and CMake in the manylinux container
+        if: matrix.container != ''
+        run: |
+          command -v git >/dev/null || dnf install -y git
+          command -v cmake >/dev/null || dnf install -y cmake
+
+      - uses: actions/checkout@v5
+        with:
+          submodules: true
+          persist-credentials: false
+
+      - name: Check bundled license texts match upstream
+        run: |
+          cmp native/licenses/METIS/LICENSE native/external/METIS/LICENSE
+          cmp native/licenses/GKlib/LICENSE.txt native/external/GKlib/LICENSE.txt
+          cmp native/licenses/GKlib/LICENSES.md native/external/GKlib/LICENSES.md
+          diff -r native/licenses/GKlib/LICENSES native/external/GKlib/LICENSES
+
+      - name: Configure
+        run: cmake -S native -B build -DCMAKE_BUILD_TYPE=Release ${{ matrix.cmake-args }}
+
+      - name: Build
+        run: cmake --build build --config Release --parallel
+
+      - name: Test
+        run: ctest --test-dir build -C Release --output-on-failure
+
+      # THIRD-PARTY-NOTICES.txt relies on GKlib's LGPL getopt and regex code
+      # (src/getopt.c, src/gkregex.c) not being linked into the library.
+      - name: Check that GKlib's getopt and regex code is not linked in
+        run: |
+          pattern='regcomp|regexec|re_compile_internal|re_search_internal|gk_getopt|gk_getopt_internal'
+          if [ "$RUNNER_OS" = Windows ]; then
+            found="$(grep -Ew "$pattern" build/metis.map || true)"
+          else
+            lib="$(find build/bin -name 'libmetis.*' -type f | head -n 1)"
+            found="$(nm "$lib" | grep -E " [tTdDbB] _?($pattern)\$" || true)"
+          fi
+          if [ -n "$found" ]; then
+            echo "::error::LGPL GKlib code was linked into the native library:"
+            echo "$found"
+            exit 1
+          fi
+          echo "No getopt or regex code in the library."
+
+      - name: Stage runtimes/${{ matrix.rid }}/native
+        run: |
+          dest="staging/runtimes/${{ matrix.rid }}/native"
+          cmake --install build --config Release --component runtime --prefix "$dest" --strip
+          cp -R native/licenses staging/licenses
+          ls -lR staging
+          # The package expects exactly one native file per RID.
+          test -f "$dest/${{ matrix.file }}"
+          test "$(ls -A "$dest" | wc -l)" -eq 1
+
+      - name: Test the staged library
+        run: |
+          smoke="$(find build/bin -type f \( -name metis_smoke -o -name metis_smoke.exe \) | head -n 1)"
+          "$smoke" "staging/runtimes/${{ matrix.rid }}/native/${{ matrix.file }}"
+
+      - name: Show platform requirements
+        run: |
+          lib="staging/runtimes/${{ matrix.rid }}/native/${{ matrix.file }}"
+          case "$RUNNER_OS" in
+            Linux)
+              echo "Newest glibc symbol version required:"
+              objdump -T "$lib" | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -n 1
+              echo "Shared library dependencies:"
+              objdump -p "$lib" | grep NEEDED ;;
+            macOS)
+              lipo -archs "$lib"
+              otool -l "$lib" | grep -A4 LC_BUILD_VERSION
+              otool -L "$lib" ;;
+          esac
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: native-${{ matrix.rid }}
+          path: staging/
+          if-no-files-found: error

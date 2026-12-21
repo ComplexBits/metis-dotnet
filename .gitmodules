@@ -1,0 +1,8 @@
+[submodule "native/external/METIS"]
+	path = native/external/METIS
+	url = https://github.com/KarypisLab/METIS.git
+	shallow = true
+[submodule "native/external/GKlib"]
+	path = native/external/GKlib
+	url = https://github.com/KarypisLab/GKlib.git
+	shallow = true

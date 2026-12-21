@@ -1,0 +1,19 @@
+/* Linux version script: export only the public METIS API from metis.h. */
+{
+  global:
+    METIS_PartGraphRecursive;
+    METIS_PartGraphKway;
+    METIS_MeshToDual;
+    METIS_MeshToNodal;
+    METIS_PartMeshNodal;
+    METIS_PartMeshDual;
+    METIS_NodeND;
+    METIS_Free;
+    METIS_SetDefaultOptions;
+    METIS_NodeNDP;
+    METIS_ComputeVertexSeparator;
+    METIS_NodeRefine;
+    METIS_CacheFriendlyReordering;
+  local:
+    *;
+};
