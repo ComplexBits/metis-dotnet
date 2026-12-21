@@ -94,6 +94,12 @@ ReadOnlySpan<int> perm = ordering.Permutation;
 ReadOnlySpan<int> iperm = ordering.InversePermutation;
 ```
 
+## Samples
+
+[samples/](https://github.com/knizkar/metis-dotnet/tree/main/samples) has four small console apps:
+partitioning a grid, balancing services across servers, splitting a triangle mesh, and reordering a
+sparse matrix.
+
 ## Low-level bindings
 
 `MetisNative` exposes `METIS_PartGraphKway`, `METIS_PartGraphRecursive`, `METIS_NodeND` and

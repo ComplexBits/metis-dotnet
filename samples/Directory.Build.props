@@ -1,0 +1,32 @@
+<Project>
+
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+  </PropertyGroup>
+
+  <!--
+    By default the samples build against src/Metis, with the native library for this machine copied
+    from runtimes/<rid>/native/. To use a Metis.Net package instead, from artifacts/packages or
+    nuget.org, pass its version:
+
+      dotnet run -p:MetisPackageVersion=1.2.3
+  -->
+  <ItemGroup Condition="'$(MetisPackageVersion)' == ''">
+    <ProjectReference Include="$(RepoRoot)src/Metis/Metis.csproj" />
+  </ItemGroup>
+
+  <PropertyGroup Condition="'$(MetisPackageVersion)' != ''">
+    <MetisPackageSource Condition="'$(MetisPackageSource)' == '' and Exists('$(RepoRoot)artifacts/packages')">$(RepoRoot)artifacts/packages</MetisPackageSource>
+    <RestoreAdditionalProjectSources>$(MetisPackageSource)</RestoreAdditionalProjectSources>
+    <!-- Keep local packages out of the user-wide NuGet cache, so a re-pack is always picked up. -->
+    <RestorePackagesPath Condition="'$(MetisPackageSource)' != ''">$(RepoRoot)artifacts/test-packages</RestorePackagesPath>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(MetisPackageVersion)' != ''">
+    <PackageReference Include="Metis.Net" Version="[$(MetisPackageVersion)]" />
+  </ItemGroup>
+
+</Project>
