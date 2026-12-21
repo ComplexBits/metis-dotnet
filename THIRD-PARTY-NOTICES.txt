@@ -9,7 +9,8 @@ This package contains two kinds of files:
 
   * The native METIS libraries (runtimes/*/native/*). Each is METIS and GKlib
     from the Karypis Lab at the University of Minnesota, compiled into one
-    shared library. They are third-party software, covered by the notices and
+    shared library: metis with 32-bit integers and metis64 with 64-bit
+    integers. They are third-party software, covered by the notices and
     licenses below.
 
 Upstream source used for the native libraries:
@@ -20,8 +21,8 @@ Upstream source used for the native libraries:
          commit a4aeab508ee27ae102ce9b5fcc268615d07eb400 (v0.0.1)
 
 metis-dotnet changes METIS in two ways. The build applies the bug fixes in
-native/patches/ to METIS's libmetis/contig.c, libmetis/ometis.c and
-libmetis/options.c; the changes are marked with "metis-dotnet:" comments. The
+native/patches/ to METIS's include/metis.h, libmetis/contig.c,
+libmetis/ometis.c and libmetis/options.c; the changes are marked with "metis-dotnet:" comments. The
 build also force-includes native/src/gklib_shim.h, without editing the files,
 into GKlib's src/csr.c, src/error.c, src/gk_util.c and src/random.c and into
 METIS's libmetis/meshpart.c. The shim redirects their signal(), raise(),
@@ -32,9 +33,9 @@ seeded results differ from other METIS builds.
 
 The build scripts are in the native/ directory of
 https://github.com/knizkar/metis-dotnet at the git tag that matches this
-package version. The native library is a separate shared library that the
-managed assembly loads at run time, so you can replace it with your own build
-of the same METIS version.
+package version. The native libraries are separate shared libraries that the
+managed assembly loads at run time, so you can replace them with your own
+builds of the same METIS version.
 
 
 -------------------------------------------------------------------------------

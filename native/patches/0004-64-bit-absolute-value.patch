@@ -1,0 +1,19 @@
+Compute 64-bit absolute values in 64 bits on Windows
+
+With 64-bit idx_t, metis.h defines iabs() as labs(), which takes a long. On
+Windows a long has 32 bits, so METIS dropped the upper half of large weight
+differences while refining a bisection and returned parts that are far out of
+balance. llabs() has 64 bits everywhere.
+
+--- a/include/metis.h
++++ b/include/metis.h
+@@ -110,7 +110,8 @@
+ #else
+   #define strtoidx      strtoll
+ #endif
+-  #define iabs          labs
++  /* metis-dotnet: labs() has only 32 bits on Windows */
++  #define iabs          llabs
+ #else
+   #error "Incorrect user-supplied value of IDXTYPEWIDTH"
+ #endif

@@ -8,7 +8,8 @@
  * case also draws a graph, weights, a part count and the numeric options from a
  * generator seeded with the case number, so a case is the same on every run and
  * platform. Results are checked by rule: parts in range, the reported cut or
- * volume equal to a recount, orderings that are permutations.
+ * volume equal to a recount, orderings that are permutations. With 64-bit idx_t,
+ * half of the cases have weights that do not fit in 32 bits.
  *
  * A METIS bug usually shows as a crash or a hang, so ctest runs this with a
  * timeout, and CI also runs it with AddressSanitizer. Pass -v to print every
@@ -26,9 +27,11 @@
  *--------------------------------------------------------------------------*/
 
 static uint64_t rng;
+static idx_t weight_unit; /* every weight of a case is a multiple of this */
 
 static void seed_case(int number) {
   rng = UINT64_C(0x9E3779B97F4A7C15) * ((uint64_t)number + 1);
+  weight_unit = 1;
 }
 
 /* A number in [low, high] (xorshift64). */
@@ -40,6 +43,14 @@ static int pick(int low, int high) {
 }
 
 static int one_in(int n) { return pick(1, n) == 1; }
+
+/* Weight totals stay below 2^63: units are at most 2^41, and the weights of a
+ * case add up to less than 2^22 units. */
+static void pick_weight_unit(void) {
+#if IDXTYPEWIDTH == 64
+  if (one_in(2)) weight_unit = ((idx_t)1 << pick(20, 40)) + pick(0, 1 << 20);
+#endif
+}
 
 static void *allocate(size_t count, size_t size) {
   void *p = calloc(count ? count : 1, size);
@@ -191,9 +202,9 @@ static idx_t *vertex_weights(int count, int kind) {
   int i, light = pick(0, 1);
   if (kind == WEIGHTS_NONE) return NULL;
   w = NEW(idx_t, count);
-  for (i = 0; i < count; i++) w[i] = kind == WEIGHTS_EVEN ? pick(1, 100) : light;
+  for (i = 0; i < count; i++) w[i] = weight_unit * (kind == WEIGHTS_EVEN ? pick(1, 100) : light);
   if (kind == WEIGHTS_UNEVEN)
-    for (i = pick(0, 3); i > 0; i--) w[pick(0, count - 1)] = pick(1, 1000000);
+    for (i = pick(0, 3); i > 0; i--) w[pick(0, count - 1)] = weight_unit * pick(1, 1000000);
   return w;
 }
 
@@ -205,7 +216,7 @@ static idx_t *edge_weights(const graph *g) {
     for (j = g->xadj[u]; j < g->xadj[u + 1]; j++) {
       idx_t v = g->adjncy[j];
       if (v < u) continue;
-      w[j] = pick(1, 50);
+      w[j] = weight_unit * pick(1, 50);
       for (k = g->xadj[v]; k < g->xadj[v + 1]; k++)
         if (g->adjncy[k] == u) w[k] = w[j];
     }
@@ -219,27 +230,27 @@ static idx_t *edge_weights(const graph *g) {
 static int failures;
 static char current[512];
 
-static void fail(const char *what, long got, long expected) {
-  fprintf(stderr, "FAIL %s: %s, got %ld, expected %ld\n", current, what, got, expected);
+static void fail(const char *what, long long got, long long expected) {
+  fprintf(stderr, "FAIL %s: %s, got %lld, expected %lld\n", current, what, got, expected);
   failures++;
 }
 
 static void check_partition(const graph *g, const idx_t *vsize, const idx_t *adjwgt,
                             idx_t nparts, int volume, idx_t objval, const idx_t *part) {
-  long cut = 0, total_volume = 0;
+  long long cut = 0, total_volume = 0;
   char *seen = NEW(char, nparts);
   idx_t j;
   int u;
 
   for (u = 0; u < g->n; u++)
     if (part[u] < 0 || part[u] >= nparts) {
-      fail("part number out of range", (long)part[u], (long)nparts - 1);
+      fail("part number out of range", part[u], nparts - 1);
       free(seen);
       return;
     }
 
   for (u = 0; u < g->n; u++) {
-    long others = 0;
+    long long others = 0;
     memset(seen, 0, (size_t)nparts);
     seen[part[u]] = 1;
     for (j = g->xadj[u]; j < g->xadj[u + 1]; j++) {
@@ -255,8 +266,8 @@ static void check_partition(const graph *g, const idx_t *vsize, const idx_t *adj
   free(seen);
 
   if (volume && objval != total_volume)
-    fail("wrong communication volume", (long)objval, total_volume);
-  if (!volume && objval != cut / 2) fail("wrong edge cut", (long)objval, cut / 2);
+    fail("wrong communication volume", objval, total_volume);
+  if (!volume && objval != cut / 2) fail("wrong edge cut", objval, cut / 2);
 }
 
 static void check_ordering(int n, const idx_t *perm, const idx_t *iperm) {
@@ -340,11 +351,12 @@ static int partition_case(int kway, int number, int verbose) {
   g = random_graph(150);
   nvtxs = g.n;
   nparts = one_in(5) ? pick(1, 2 * g.n) : pick(1, 12);
+  pick_weight_unit();
   vwgt = vertex_weights(g.n * (int)ncon, weights);
   if (one_in(2)) adjwgt = edge_weights(&g);
   if (volume && one_in(2)) {
     vsize = NEW(idx_t, g.n);
-    for (i = 0; i < g.n; i++) vsize[i] = pick(0, 10);
+    for (i = 0; i < g.n; i++) vsize[i] = weight_unit * pick(0, 10);
   }
   if (one_in(3)) {
     tpwgts = NEW(real_t, nparts * ncon);
@@ -402,6 +414,7 @@ static int ordering_case(int number, int verbose) {
   /* METIS only dissects graphs of more than 120 vertices. */
   g = random_graph(300);
   nvtxs = g.n;
+  pick_weight_unit();
   vwgt = vertex_weights(g.n, weights);
   perm = NEW(idx_t, g.n);
   iperm = NEW(idx_t, g.n);
@@ -465,6 +478,36 @@ static void contiguous_star(idx_t nparts, int volume) {
   free_graph(&g);
 }
 
+#if IDXTYPEWIDTH == 64
+/* metis.h computes 64-bit absolute values with labs(), which is 32-bit on
+ * Windows. Bisection then sees no imbalance between weights like these. */
+static void balanced_heavy_grid(idx_t nparts) {
+  const idx_t unit = (idx_t)1 << 32;
+  graph g = grid(20, 20);
+  idx_t options[METIS_NOPTIONS], nvtxs = g.n, ncon = 1, objval = 0;
+  idx_t vwgt[400], part[400], weights[8] = {0};
+  int i, rc;
+
+  snprintf(current, sizeof(current), "weights over 32 bits, %d parts", (int)nparts);
+  printf("%s\n", current);
+  fflush(stdout);
+  for (i = 0; i < 400; i++) vwgt[i] = unit * (1 + i % 3);
+  METIS_SetDefaultOptions(options);
+  rc = METIS_PartGraphRecursive(&nvtxs, &ncon, g.xadj, g.adjncy, vwgt, NULL, NULL, &nparts, NULL,
+                                NULL, options, &objval, part);
+  if (rc == METIS_OK) {
+    check_partition(&g, NULL, NULL, nparts, 0, objval, part);
+    for (i = 0; i < 400; i++) weights[part[i]] += vwgt[i];
+    for (i = 0; i < nparts; i++)
+      if (weights[i] > unit * 799 / nparts * 103 / 100)
+        fail("part too heavy, in units of 2^32", weights[i] / unit, 799 / nparts);
+  } else {
+    fail("unexpected return code", rc, METIS_OK);
+  }
+  free_graph(&g);
+}
+#endif
+
 static void run_regressions(void) {
   idx_t ccorder, nparts;
   for (ccorder = 0; ccorder <= 1; ccorder++) {
@@ -479,6 +522,9 @@ static void run_regressions(void) {
     contiguous_star(nparts, 0);
     contiguous_star(nparts, 1);
   }
+#if IDXTYPEWIDTH == 64
+  for (nparts = 2; nparts <= 8; nparts++) balanced_heavy_grid(nparts);
+#endif
 }
 
 int main(int argc, char **argv) {
