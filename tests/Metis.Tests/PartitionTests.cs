@@ -181,7 +181,59 @@ public class PartitionTests
         AssertValid(graph, partition, 6);
         foreach (var part in partition.GetVerticesByPart())
         {
-            Assert.True(IsConnected(graph, part), "Each part should be connected.");
+            Assert.True(TestGraphs.IsConnected(graph, part), "Each part should be connected.");
+        }
+    }
+
+    [Fact]
+    public void ContiguousPartsMayBeEmpty()
+    {
+        // A star cannot be split into many contiguous parts of equal size, so METIS leaves parts
+        // empty. Unpatched METIS 5.2.1 then read before the start of an array.
+        var graph = TestGraphs.Star(14);
+
+        for (int parts = 3; parts <= 12; parts++)
+        {
+            var partition = graph.PartitionKway(parts, new PartitionOptions { Contiguous = true });
+
+            AssertValid(graph, partition, parts);
+            Assert.All(partition.GetVerticesByPart(), part => Assert.True(TestGraphs.IsConnected(graph, part)));
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Methods))]
+    public void EveryConstraintIsBalanced(bool kway)
+    {
+        // Constraint 0 counts vertices. Constraint 1 only weighs the left half of the grid, so a
+        // vertical cut through the middle, the cheapest for constraint 0 alone, would break it.
+        const int rows = 16, columns = 32;
+        var builder = new MetisGraphBuilder(rows * columns, constraintCount: 2);
+        var adjacency = TestGraphs.GridAdjacency(rows, columns);
+        for (int u = 0; u < adjacency.Length; u++)
+        {
+            builder.SetVertexWeights(u, [1, u % columns < columns / 2 ? 1 : 0]);
+            foreach (int v in adjacency[u].Where(v => v > u))
+            {
+                builder.AddEdge(u, v);
+            }
+        }
+
+        var graph = builder.Build();
+
+        var partition = Partition(graph, 2, kway, new PartitionOptions { ImbalanceTolerances = [1.1f, 1.1f] });
+
+        AssertValid(graph, partition, 2);
+        for (int c = 0; c < 2; c++)
+        {
+            var weights = new int[2];
+            for (int v = 0; v < graph.VertexCount; v++)
+            {
+                weights[partition[v]] += graph.VertexWeights[2 * v + c];
+            }
+
+            double average = weights.Sum() / 2.0;
+            Assert.All(weights, w => Assert.InRange(w, average * 0.88, average * 1.12));
         }
     }
 
@@ -250,29 +302,5 @@ public class PartitionTests
         }
 
         return result;
-    }
-
-    private static bool IsConnected(MetisGraph graph, int[] vertices)
-    {
-        if (vertices.Length == 0)
-        {
-            return true;
-        }
-
-        var inPart = new HashSet<int>(vertices);
-        var seen = new HashSet<int> { vertices[0] };
-        var queue = new Queue<int>([vertices[0]]);
-        while (queue.TryDequeue(out int u))
-        {
-            foreach (int v in graph.GetNeighbors(u))
-            {
-                if (inPart.Contains(v) && seen.Add(v))
-                {
-                    queue.Enqueue(v);
-                }
-            }
-        }
-
-        return seen.Count == vertices.Length;
     }
 }

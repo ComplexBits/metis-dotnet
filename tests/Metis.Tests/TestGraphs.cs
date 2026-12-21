@@ -62,6 +62,81 @@ internal static class TestGraphs
         return builder.Build();
     }
 
+    /// <summary>A star: vertex 0 joined to every other vertex.</summary>
+    public static MetisGraph Star(int n) => MetisGraph.FromEdges(n, Enumerable.Range(1, n - 1).Select(v => (0, v)));
+
+    /// <summary>A connected graph with an irregular structure: a random tree plus random edges.</summary>
+    public static MetisGraph Irregular(int n, int extraEdges, int seed)
+    {
+        var random = new Random(seed);
+        var edges = new HashSet<(int, int)>();
+        for (int v = 1; v < n; v++)
+        {
+            edges.Add((random.Next(v), v));
+        }
+
+        for (int i = 0; i < extraEdges; i++)
+        {
+            int u = random.Next(n), v = random.Next(n);
+            if (u != v)
+            {
+                edges.Add((Math.Min(u, v), Math.Max(u, v)));
+            }
+        }
+
+        return MetisGraph.FromEdges(n, edges);
+    }
+
+    /// <summary>
+    /// Total communication volume, as METIS defines it: for each vertex, its size times the number of
+    /// other parts that it has neighbours in.
+    /// </summary>
+    public static long CommunicationVolume(MetisGraph graph, ReadOnlySpan<int> part, ReadOnlySpan<int> vsize = default)
+    {
+        long volume = 0;
+        var others = new HashSet<int>();
+        for (int u = 0; u < graph.VertexCount; u++)
+        {
+            others.Clear();
+            foreach (int v in graph.GetNeighbors(u))
+            {
+                if (part[v] != part[u])
+                {
+                    others.Add(part[v]);
+                }
+            }
+
+            volume += (long)others.Count * (vsize.IsEmpty ? 1 : vsize[u]);
+        }
+
+        return volume;
+    }
+
+    /// <summary>Whether the vertices form one connected piece of the graph. No vertices count as connected.</summary>
+    public static bool IsConnected(MetisGraph graph, int[] vertices)
+    {
+        if (vertices.Length == 0)
+        {
+            return true;
+        }
+
+        var inPart = new HashSet<int>(vertices);
+        var seen = new HashSet<int> { vertices[0] };
+        var queue = new Queue<int>([vertices[0]]);
+        while (queue.TryDequeue(out int u))
+        {
+            foreach (int v in graph.GetNeighbors(u))
+            {
+                if (inPart.Contains(v) && seen.Add(v))
+                {
+                    queue.Enqueue(v);
+                }
+            }
+        }
+
+        return seen.Count == vertices.Length;
+    }
+
     /// <summary>Number of off-diagonal non-zeros in the Cholesky factor of the graph's matrix under an ordering.</summary>
     public static long CholeskyFill(MetisGraph graph, ReadOnlySpan<int> perm, ReadOnlySpan<int> iperm)
     {

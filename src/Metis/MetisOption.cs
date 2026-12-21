@@ -69,7 +69,7 @@ public enum MetisOption
     /// <summary>0 for C-style (0-based) or 1 for Fortran-style (1-based) arrays (<c>METIS_OPTION_NUMBERING</c>).</summary>
     Numbering = 18,
 
-    /// <summary>Drop edges while coarsening (<c>METIS_OPTION_DROPEDGES</c>).</summary>
+    /// <summary>1 to drop light edges while coarsening (<c>METIS_OPTION_DROPEDGES</c>). Partitioning only; ordering ignores it.</summary>
     DropEdges = 19,
 
     /// <summary>1 to disable two-hop matching while coarsening (<c>METIS_OPTION_NO2HOP</c>).</summary>
