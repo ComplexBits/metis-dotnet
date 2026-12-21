@@ -1,0 +1,21 @@
+Ignore DROPEDGES in METIS_NodeND
+
+DROPEDGES leaves light edges out of the coarse graphs. A separator found there
+does not separate the original graph, and METIS splits the graph along it all
+the same, which gives subgraphs with edges to the wrong vertices and reads out
+of bounds. Upstream offers the option only for partitioning (gpmetis has a
+switch for it, ndmetis has none).
+
+--- a/libmetis/options.c
++++ b/libmetis/options.c
+@@ -86,6 +86,10 @@
+   ctrl->dbglvl    = GETOPTION(options, METIS_OPTION_DBGLVL, 0);
+   ctrl->numflag   = GETOPTION(options, METIS_OPTION_NUMBERING, 0);
+   ctrl->dropedges = GETOPTION(options, METIS_OPTION_DROPEDGES, 0);
++  /* metis-dotnet: a separator found on a coarse graph without all its edges does
++     not separate the original graph, and splitting along it reads out of bounds */
++  if (optype == METIS_OP_OMETIS)
++    ctrl->dropedges = 0;
+ 
+   /* set non-option information */
+   ctrl->optype  = optype;

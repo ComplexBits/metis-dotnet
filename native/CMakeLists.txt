@@ -6,7 +6,8 @@
 # METIS's own CMake project is not used: its conf/gkbuild.cmake adds
 # -march=native (the binary would only run on CPUs like the build machine's)
 # and it expects GKlib to be installed first. This file compiles the same
-# libmetis sources with portable flags and exports only the METIS_* API.
+# libmetis sources, with the bug fixes in patches/, using portable flags, and
+# exports only the METIS_* API.
 
 cmake_minimum_required(VERSION 3.18)
 
@@ -74,6 +75,49 @@ file(GLOB _metis_sources CONFIGURE_DEPENDS "${METIS_SOURCE_DIR}/libmetis/*.c")
 # frename.c only adds Fortran-style aliases (metis_partgraphkway_ and so on),
 # which .NET never calls.
 list(FILTER _metis_sources EXCLUDE REGEX "/frename\\.c$")
+
+# Apply patches/*.patch to copies of the files they change, so the submodule
+# stays as upstream published it, and compile those copies instead.
+find_package(Git REQUIRED)
+file(GLOB _patches CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/patches/*.patch")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${_patches})
+set(_staging_dir "${CMAKE_CURRENT_BINARY_DIR}/patch-staging")
+set(_patched_dir "${CMAKE_CURRENT_BINARY_DIR}/patched")
+set(_patched_files)
+foreach(_patch IN LISTS _patches)
+  file(STRINGS "${_patch}" _targets REGEX "^\\+\\+\\+ b/")
+  list(TRANSFORM _targets REPLACE "^\\+\\+\\+ b/([^\t]+).*$" "\\1")
+  list(APPEND _patched_files ${_targets})
+endforeach()
+list(REMOVE_DUPLICATES _patched_files)
+foreach(_file IN LISTS _patched_files)
+  configure_file("${METIS_SOURCE_DIR}/${_file}" "${_staging_dir}/${_file}" COPYONLY)
+endforeach()
+foreach(_patch IN LISTS _patches)
+  # Without the ceiling, git finds this repository around the build directory
+  # and skips every file in the patch without an error.
+  execute_process(
+    COMMAND "${CMAKE_COMMAND}" -E env "GIT_CEILING_DIRECTORIES=${CMAKE_CURRENT_BINARY_DIR}"
+      "${GIT_EXECUTABLE}" apply --ignore-whitespace "${_patch}"
+    WORKING_DIRECTORY "${_staging_dir}"
+    RESULT_VARIABLE _result
+    ERROR_VARIABLE _error)
+  if(NOT _result EQUAL 0)
+    message(FATAL_ERROR "${_patch} does not apply to ${METIS_SOURCE_DIR}:\n${_error}")
+  endif()
+endforeach()
+foreach(_file IN LISTS _patched_files)
+  file(SHA256 "${METIS_SOURCE_DIR}/${_file}" _original_hash)
+  file(SHA256 "${_staging_dir}/${_file}" _patched_hash)
+  if(_original_hash STREQUAL _patched_hash)
+    message(FATAL_ERROR "The patches left ${_file} unchanged.")
+  endif()
+  # Copies only when the content differs, so a new configure does not rebuild.
+  configure_file("${_staging_dir}/${_file}" "${_patched_dir}/${_file}" COPYONLY)
+  list(REMOVE_ITEM _metis_sources "${METIS_SOURCE_DIR}/${_file}")
+  list(APPEND _metis_sources "${_patched_dir}/${_file}")
+endforeach()
+message(STATUS "METIS files patched: ${_patched_files}")
 
 add_library(metis SHARED ${_metis_sources} $<TARGET_OBJECTS:metis_gklib_shim>)
 set_target_properties(metis PROPERTIES
@@ -173,9 +217,22 @@ if(METIS_BUILD_TESTS)
   target_link_libraries(metis_smoke PRIVATE metis ${CMAKE_DL_LIBS})
   target_compile_definitions(metis_smoke PRIVATE
     EXPECTED_IDX_WIDTH=${METIS_IDX_WIDTH} EXPECTED_REAL_WIDTH=${METIS_REAL_WIDTH})
-  # Keep the test next to the library so Windows finds metis.dll.
-  set_target_properties(metis metis_smoke PROPERTIES
+  add_executable(metis_options test/options.c)
+  target_link_libraries(metis_options PRIVATE metis)
+  # Keep the tests next to the library so Windows finds metis.dll.
+  set_target_properties(metis metis_smoke metis_options PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/bin"
     LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/bin")
   add_test(NAME metis_smoke COMMAND metis_smoke "$<TARGET_FILE:metis>")
+  add_test(NAME metis_regressions COMMAND metis_options regressions)
+  # Every round runs all combinations of the on/off and enum options. The k-way
+  # rounds are the slow ones, so each is a test of its own for ctest --parallel.
+  foreach(_round RANGE 1 4)
+    add_test(NAME metis_options_kway_${_round} COMMAND metis_options kway ${_round} ${_round})
+  endforeach()
+  add_test(NAME metis_options_recursive COMMAND metis_options recursive 1 32)
+  add_test(NAME metis_options_nodend COMMAND metis_options nodend 1 4)
+  # METIS bugs often show as endless loops, so give every test a time limit.
+  get_property(_tests DIRECTORY PROPERTY TESTS)
+  set_tests_properties(${_tests} PROPERTIES TIMEOUT 300)
 endif()
