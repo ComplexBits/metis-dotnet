@@ -2,8 +2,8 @@ namespace Metis;
 
 /// <summary>
 /// Slots of the METIS options array (<c>moptions_et</c> in <c>metis.h</c>, METIS 5.2.1).
-/// Use a value as an index into an options array of <c>MetisNative.NOptions</c> elements
-/// that was filled by <c>MetisNative.SetDefaultOptions</c>.
+/// Use a value as an index into an options array of <see cref="MetisNative.NOptions"/> elements
+/// that was filled by <see cref="MetisNative.SetDefaultOptions(System.Span{int})"/>.
 /// </summary>
 /// <remarks>
 /// The slot numbers match METIS 5.2.1 and differ from METIS 5.1.0, which has no
