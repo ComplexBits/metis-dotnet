@@ -1,0 +1,157 @@
+# Builds the native METIS libraries, packs the single Metis.Net NuGet package with all of them, and runs
+# the tests against that package on every supported OS and architecture.
+# publish.yml calls this workflow for releases, passing the version from the git tag.
+name: CI
+
+on:
+  push:
+    branches: ['**']
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      version:
+        description: Package version, for example 1.2.3 or v1.2.3. Defaults to a CI prerelease version.
+        type: string
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
+
+jobs:
+  native:
+    name: Native METIS
+    uses: ./.github/workflows/native.yml
+
+  pack:
+    name: Pack
+    needs: native
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+          dotnet-version: 8.0.x
+
+      - name: Check THIRD-PARTY-NOTICES.txt names the pinned METIS and GKlib commits
+        run: |
+          for sub in METIS GKlib; do
+            sha="$(git ls-tree HEAD "native/external/$sub" | awk '{print $3}')"
+            if ! grep -q "commit $sha" THIRD-PARTY-NOTICES.txt; then
+              echo "::error file=THIRD-PARTY-NOTICES.txt::The $sub submodule is at $sha, but THIRD-PARTY-NOTICES.txt names another commit."
+              exit 1
+            fi
+          done
+
+      - name: Choose the package version
+        id: version
+        env:
+          REQUESTED: ${{ inputs.version }}
+        run: |
+          if [[ -n "$REQUESTED" ]]; then
+            version="${REQUESTED#v}"
+          else
+            prefix="$(dotnet msbuild src/Metis/Metis.csproj -getProperty:VersionPrefix)"
+            version="${prefix}-ci.${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}"
+          fi
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::'$version' is not a valid package version (expected X.Y.Z or X.Y.Z-suffix)."
+            exit 1
+          fi
+          echo "Package version: $version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Download the native libraries
+        uses: actions/download-artifact@v7
+        with:
+          pattern: native-*
+          path: artifacts/native
+          merge-multiple: true
+
+      - name: List the native libraries
+        run: find artifacts/native -type f | sort
+
+      - name: Test against the project build (linux-x64)
+        run: >
+          dotnet test --project tests/Metis.Tests/Metis.Tests.csproj
+          --configuration Release
+          -p:MetisNativeRuntimesDir=${{ github.workspace }}/artifacts/native/runtimes/
+
+      - name: Pack
+        run: >
+          dotnet pack src/Metis/Metis.csproj
+          --configuration Release
+          --output artifacts/packages
+          -p:Version=${{ steps.version.outputs.version }}
+          -p:MetisNativeRuntimesDir=${{ github.workspace }}/artifacts/native/runtimes/
+
+      - name: Check the package contents
+        run: eng/verify-package.sh artifacts/packages/Metis.Net.${{ steps.version.outputs.version }}.nupkg
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: nuget-packages
+          path: |
+            artifacts/packages/*.nupkg
+            artifacts/packages/*.snupkg
+          if-no-files-found: error
+
+  test:
+    name: Test (${{ matrix.rid }})
+    needs: pack
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - rid: win-x64
+            os: windows-latest
+          - rid: linux-x64
+            os: ubuntu-latest
+          - rid: linux-arm64
+            os: ubuntu-24.04-arm
+          - rid: osx-x64
+            os: macos-15-intel
+          - rid: osx-arm64
+            os: macos-latest
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          # The SDK from global.json builds and runs the net10.0 tests; the 8.0 runtime runs the net8.0 tests.
+          global-json-file: global.json
+          dotnet-version: 8.0.x
+
+      - name: Download the package
+        uses: actions/download-artifact@v7
+        with:
+          name: nuget-packages
+          path: artifacts/packages
+
+      - name: Test the package (net8.0 and net10.0)
+        shell: bash
+        run: >
+          dotnet test --project tests/Metis.Tests/Metis.Tests.csproj
+          --configuration Release
+          -p:MetisPackageVersion=${{ needs.pack.outputs.version }}
+
+      # A RID-specific publish copies the native library next to the app, as consumers' apps do.
+      - name: Publish and run an app that uses the package (${{ matrix.rid }})
+        shell: bash
+        run: |
+          dotnet publish tests/Metis.PackageSmoke/Metis.PackageSmoke.csproj \
+            --configuration Release \
+            --runtime ${{ matrix.rid }} \
+            --output artifacts/smoke \
+            -p:MetisPackageVersion=${{ needs.pack.outputs.version }}
+          dotnet artifacts/smoke/Metis.PackageSmoke.dll

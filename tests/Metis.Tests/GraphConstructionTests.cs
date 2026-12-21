@@ -1,0 +1,222 @@
+namespace Metis.Tests;
+
+public class GraphConstructionTests
+{
+    [Fact]
+    public void AdjacencyListOfManualGridMatchesManualCsr()
+    {
+        var graph = MetisGraph.FromAdjacencyList(TestGraphs.GridAdjacency(3, 5));
+
+        Assert.Equal(15, graph.VertexCount);
+        Assert.Equal(22, graph.EdgeCount);
+        Assert.Equal(TestGraphs.ManualXadj, graph.Xadj.ToArray());
+        Assert.Equal(TestGraphs.ManualAdjncy, graph.Adjacency.ToArray());
+        Assert.False(graph.HasVertexWeights);
+        Assert.False(graph.HasEdgeWeights);
+        Assert.True(graph.VertexWeights.IsEmpty);
+        Assert.True(graph.EdgeWeights.IsEmpty);
+    }
+
+    [Fact]
+    public void EdgesListedFromOneEndAreMadeSymmetric()
+    {
+        // Each edge of the 4-cycle is listed once only.
+        var graph = MetisGraph.FromAdjacencyList([[1], [2], [3], [0]]);
+
+        Assert.Equal([0, 2, 4, 6, 8], graph.Xadj.ToArray());
+        Assert.Equal([1, 3, 0, 2, 1, 3, 0, 2], graph.Adjacency.ToArray());
+        Assert.Equal(4, graph.EdgeCount);
+    }
+
+    [Fact]
+    public void RepeatedNeighboursAreMerged()
+    {
+        var graph = MetisGraph.FromAdjacencyList([[1, 1, 2], [0, 2], [0, 1, 1]]);
+
+        Assert.Equal(3, graph.EdgeCount);
+        Assert.Equal([1, 2], graph.GetNeighbors(0).ToArray());
+        Assert.Equal([0, 2], graph.GetNeighbors(1).ToArray());
+        Assert.Equal([0, 1], graph.GetNeighbors(2).ToArray());
+    }
+
+    [Fact]
+    public void ListsOfListsAreAccepted()
+    {
+        var adjacency = new List<List<int>> { new() { 1 }, new() { 0, 2 }, new() { 1 } };
+
+        var graph = MetisGraph.FromAdjacencyList(adjacency);
+
+        Assert.Equal(2, graph.EdgeCount);
+        Assert.Equal(2, graph.GetDegree(1));
+    }
+
+    [Fact]
+    public void WeightedAdjacencyListKeepsWeights()
+    {
+        var graph = MetisGraph.FromAdjacencyList(
+            [
+                [(1, 5), (2, 7)],
+                [(0, 5)],
+                [(0, 7)],
+            ],
+            vertexWeights: [3, 1, 2]);
+
+        Assert.True(graph.HasEdgeWeights);
+        Assert.Equal([1, 2, 0, 0], graph.Adjacency.ToArray());
+        Assert.Equal([5, 7, 5, 7], graph.EdgeWeights.ToArray());
+        Assert.Equal([3, 1, 2], graph.VertexWeights.ToArray());
+    }
+
+    [Fact]
+    public void ConflictingEdgeWeightsAreRejected()
+    {
+        var error = Assert.Throws<InvalidOperationException>(() => MetisGraph.FromAdjacencyList([[(1, 5)], [(0, 6)]]));
+        Assert.Contains("different weights", error.Message);
+    }
+
+    [Fact]
+    public void SelfLoopsAreRejected()
+    {
+        Assert.Throws<ArgumentException>(() => MetisGraph.FromAdjacencyList([[0, 1], [0]]));
+    }
+
+    [Fact]
+    public void NeighboursOutOfRangeAreRejected()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => MetisGraph.FromAdjacencyList([[1], [2]]));
+        Assert.Throws<ArgumentOutOfRangeException>(() => MetisGraph.FromEdges(2, [(0, -1)]));
+    }
+
+    [Fact]
+    public void WrongNumberOfVertexWeightsIsRejected()
+    {
+        Assert.Throws<ArgumentException>(() => MetisGraph.FromEdges(3, [(0, 1)], vertexWeights: [1, 2]));
+    }
+
+    [Fact]
+    public void WeightedEdgeListBuildsSymmetricWeights()
+    {
+        var graph = MetisGraph.FromEdges(3, [(0, 1, 4), (2, 1, 9)]);
+
+        Assert.Equal([0, 1, 3, 4], graph.Xadj.ToArray());
+        Assert.Equal([1, 0, 2, 1], graph.Adjacency.ToArray());
+        Assert.Equal([4, 4, 9, 9], graph.EdgeWeights.ToArray());
+    }
+
+    [Fact]
+    public void BuilderSupportsMultipleConstraints()
+    {
+        var builder = new MetisGraphBuilder(constraintCount: 2);
+        int a = builder.AddVertex([1, 10]);
+        int b = builder.AddVertex([2, 20]);
+        builder.AddEdge(a, b);
+
+        var graph = builder.Build();
+
+        Assert.Equal(2, graph.ConstraintCount);
+        Assert.Equal([1, 10, 2, 20], graph.VertexWeights.ToArray());
+    }
+
+    [Fact]
+    public void BuilderCanBeReusedAfterBuild()
+    {
+        var builder = new MetisGraphBuilder(3).AddEdge(0, 1);
+        var first = builder.Build();
+        builder.AddEdge(1, 2);
+        var second = builder.Build();
+
+        Assert.Equal(1, first.EdgeCount);
+        Assert.Equal(2, second.EdgeCount);
+    }
+
+    [Fact]
+    public void EmptyAndEdgelessGraphsAreAllowed()
+    {
+        var empty = MetisGraph.FromAdjacencyList(Array.Empty<int[]>());
+        Assert.Equal(0, empty.VertexCount);
+        Assert.Equal([0], empty.Xadj.ToArray());
+
+        var isolated = MetisGraph.FromEdges(3, Array.Empty<(int, int)>());
+        Assert.Equal(3, isolated.VertexCount);
+        Assert.Equal(0, isolated.EdgeCount);
+    }
+
+    [Fact]
+    public void FromCsrAcceptsManualExample()
+    {
+        var graph = MetisGraph.FromCsr(TestGraphs.ManualXadj, TestGraphs.ManualAdjncy);
+
+        Assert.Equal(15, graph.VertexCount);
+        Assert.Equal(22, graph.EdgeCount);
+    }
+
+    [Fact]
+    public void FromCsrCopiesItsInput()
+    {
+        int[] xadj = [0, 1, 2];
+        int[] adjncy = [1, 0];
+        var graph = MetisGraph.FromCsr(xadj, adjncy);
+
+        adjncy[0] = 0;
+
+        Assert.Equal([1, 0], graph.Adjacency.ToArray());
+    }
+
+    [Theory]
+    [InlineData(new[] { 1, 1, 2 }, new[] { 1, 0 }, "xadj")] // xadj[0] != 0
+    [InlineData(new[] { 0, 2, 1 }, new[] { 1, 0 }, "xadj")] // decreasing
+    [InlineData(new[] { 0, 1, 3 }, new[] { 1, 0 }, "adjacency")] // xadj[n] != adjncy.Length
+    [InlineData(new[] { 0, 1, 1 }, new[] { 1 }, "adjacency")] // one direction only
+    [InlineData(new[] { 0, 1, 2 }, new[] { 0, 0 }, "adjacency")] // self-loop
+    [InlineData(new[] { 0, 1, 2 }, new[] { 2, 0 }, "adjacency")] // out of range
+    [InlineData(new[] { 0, 2, 4 }, new[] { 1, 1, 0, 0 }, "adjacency")] // repeated edge
+    public void FromCsrRejectsInvalidGraphs(int[] xadj, int[] adjncy, string parameter)
+    {
+        var error = Assert.Throws<ArgumentException>(() => MetisGraph.FromCsr(xadj, adjncy));
+        Assert.Equal(parameter, error.ParamName);
+    }
+
+    [Fact]
+    public void FromCsrRejectsAsymmetricEdgeWeights()
+    {
+        var error = Assert.Throws<ArgumentException>(() => MetisGraph.FromCsr([0, 1, 2], [1, 0], edgeWeights: [3, 4]));
+        Assert.Equal("edgeWeights", error.ParamName);
+    }
+
+    [Fact]
+    public void FromCsrRejectsBadWeights()
+    {
+        Assert.Throws<ArgumentException>(() => MetisGraph.FromCsr([0, 1, 2], [1, 0], vertexWeights: [1]));
+        Assert.Throws<ArgumentException>(() => MetisGraph.FromCsr([0, 1, 2], [1, 0], vertexWeights: [1, -1]));
+        Assert.Throws<ArgumentException>(() => MetisGraph.FromCsr([0, 1, 2], [1, 0], edgeWeights: [0, 0]));
+    }
+
+    [Fact]
+    public void WeightTotalsThatOverflowIdxAreRejected()
+    {
+        // METIS sums weights in its 32-bit idx_t and overflows its own buffers when they do not fit.
+        Assert.Throws<InvalidOperationException>(() => MetisGraph.FromEdges(2, [(0, 1)], vertexWeights: [int.MaxValue, 1]));
+        Assert.Throws<InvalidOperationException>(() => MetisGraph.FromEdges(2, [(0, 1, int.MaxValue)]));
+
+        var vertex = Assert.Throws<ArgumentException>(() => MetisGraph.FromCsr([0, 1, 2], [1, 0], vertexWeights: [int.MaxValue, 1]));
+        var edge = Assert.Throws<ArgumentException>(() => MetisGraph.FromCsr([0, 1, 2], [1, 0], edgeWeights: [int.MaxValue, int.MaxValue]));
+        Assert.Equal("vertexWeights", vertex.ParamName);
+        Assert.Equal("edgeWeights", edge.ParamName);
+
+        var builder = new MetisGraphBuilder(constraintCount: 2);
+        builder.AddVertex([int.MaxValue, 1]);
+        builder.AddVertex([1, 1]);
+        var constraint = Assert.Throws<InvalidOperationException>(builder.Build);
+        Assert.Contains("constraint 0", constraint.Message);
+    }
+
+    [Fact]
+    public void ComputeEdgeCutCountsWeights()
+    {
+        var graph = MetisGraph.FromEdges(4, [(0, 1, 2), (1, 2, 3), (2, 3, 4)]);
+
+        Assert.Equal(3, graph.ComputeEdgeCut([0, 0, 1, 1]));
+        Assert.Equal(9, graph.ComputeEdgeCut([0, 1, 0, 1]));
+        Assert.Equal(0, graph.ComputeEdgeCut([0, 0, 0, 0]));
+    }
+}

@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    A tiny app that uses the packed Metis.Net package the way a consumer would. CI publishes it for
+    one RID, which copies the native library next to the app, and runs it. Not part of Metis.sln.
+
+      dotnet publish tests/Metis.PackageSmoke -r linux-x64 -p:MetisPackageVersion=1.2.3 -o out
+      dotnet out/Metis.PackageSmoke.dll
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <SelfContained>false</SelfContained>
+    <MetisPackageSource Condition="'$(MetisPackageSource)' == ''">$(RepoRoot)artifacts/packages</MetisPackageSource>
+    <RestoreAdditionalProjectSources>$(MetisPackageSource)</RestoreAdditionalProjectSources>
+    <RestorePackagesPath>$(RepoRoot)artifacts/test-packages</RestorePackagesPath>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(MetisPackageVersion)' != ''">
+    <PackageReference Include="Metis.Net" Version="[$(MetisPackageVersion)]" />
+  </ItemGroup>
+
+  <Target Name="RequireMetisPackageVersion" BeforeTargets="CollectPackageReferences;CoreCompile" Condition="'$(MetisPackageVersion)' == ''">
+    <Error Text="Pass -p:MetisPackageVersion=X.Y.Z, the version of the Metis.Net package in $(MetisPackageSource)." />
+  </Target>
+
+</Project>

@@ -1,0 +1,78 @@
+<Project>
+
+  <!-- Shared build settings for every project in the repository. -->
+  <PropertyGroup>
+    <RepoRoot>$(MSBuildThisFileDirectory)</RepoRoot>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <Deterministic>true</Deterministic>
+    <ContinuousIntegrationBuild Condition="'$(GITHUB_ACTIONS)' == 'true'">true</ContinuousIntegrationBuild>
+  </PropertyGroup>
+
+  <!-- src/Metis is the only project that produces a NuGet package. -->
+  <PropertyGroup>
+    <IsMetisPackageProject Condition="'$(MSBuildProjectName)' == 'Metis'">true</IsMetisPackageProject>
+    <IsPackable>false</IsPackable>
+    <IsPackable Condition="'$(IsMetisPackageProject)' == 'true'">true</IsPackable>
+    <!--
+      The managed assembly is Metis.Net.dll, not Metis.dll: Windows file names ignore case, so
+      Metis.dll would collide with the native metis.dll wherever both land in one folder (local
+      builds, and RID-specific or self-contained publishes of apps that use the package).
+      The namespace stays Metis.
+    -->
+    <AssemblyName Condition="'$(IsMetisPackageProject)' == 'true'">Metis.Net</AssemblyName>
+  </PropertyGroup>
+
+  <!-- Version. Release builds pass -p:Version=X.Y.Z from the git tag (see .github/workflows/publish.yml). -->
+  <PropertyGroup>
+    <VersionPrefix>0.1.0</VersionPrefix>
+  </PropertyGroup>
+
+  <!-- NuGet package metadata. -->
+  <PropertyGroup Condition="'$(IsMetisPackageProject)' == 'true'">
+    <PackageId>Metis.Net</PackageId>
+    <Authors>knizkar</Authors>
+    <Copyright>Copyright (c) 2026 Ondrej Svitek</Copyright>
+    <Description>.NET bindings for METIS, the serial graph partitioning and fill-reducing matrix ordering library from the Karypis Lab. Ships native METIS builds for Windows, Linux and macOS (x64 and arm64) and a friendly API that builds CSR graphs from adjacency lists.</Description>
+    <PackageTags>metis;graph;partitioning;graph-partitioning;mesh;nested-dissection;fill-reducing;ordering;sparse;csr</PackageTags>
+    <PackageProjectUrl>https://github.com/knizkar/metis-dotnet</PackageProjectUrl>
+    <!--
+      The managed code and the bundled native METIS and GKlib code are all Apache-2.0. GKlib's
+      glibc-derived sort header (gk_mksort.h), which upstream marks LGPL-2.1-or-later, is described
+      in THIRD-PARTY-NOTICES.txt.
+    -->
+    <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
+    <PackageRequireLicenseAcceptance>false</PackageRequireLicenseAcceptance>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+
+  <!-- XML docs, SourceLink (built into the .NET 8+ SDK for GitHub) and symbol packages. -->
+  <PropertyGroup Condition="'$(IsMetisPackageProject)' == 'true'">
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- Missing XML docs stay warnings so they don't break the build. -->
+    <WarningsNotAsErrors>$(WarningsNotAsErrors);CS1591</WarningsNotAsErrors>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
+    <DebugType>portable</DebugType>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+  </PropertyGroup>
+
+  <!-- Where the native METIS builds live: runtimes/<rid>/native/<file>, as produced by .github/workflows/native.yml. -->
+  <PropertyGroup>
+    <MetisNativeRuntimesDir Condition="'$(MetisNativeRuntimesDir)' == ''">$(RepoRoot)runtimes/</MetisNativeRuntimesDir>
+    <MetisNativeRuntimesDir>$([MSBuild]::EnsureTrailingSlash('$(MetisNativeRuntimesDir)'))</MetisNativeRuntimesDir>
+  </PropertyGroup>
+
+  <!-- The RID of the machine doing the build, used to copy the matching native library next to local builds. -->
+  <PropertyGroup>
+    <_MetisHostOS Condition="$([MSBuild]::IsOSPlatform('Windows'))">win</_MetisHostOS>
+    <_MetisHostOS Condition="$([MSBuild]::IsOSPlatform('Linux'))">linux</_MetisHostOS>
+    <_MetisHostOS Condition="$([MSBuild]::IsOSPlatform('OSX'))">osx</_MetisHostOS>
+    <_MetisHostArch>$([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture)</_MetisHostArch>
+    <MetisHostRid Condition="'$(MetisHostRid)' == ''">$(_MetisHostOS)-$(_MetisHostArch.ToLowerInvariant())</MetisHostRid>
+  </PropertyGroup>
+
+</Project>
