@@ -8,11 +8,18 @@ namespace Metis;
 /// <c>idx_t</c> (<see cref="int"/>) and 32-bit <c>real_t</c> (<see cref="float"/>).
 /// </summary>
 /// <remarks>
+/// <para>
 /// The pointer overloads match the C prototypes in <c>metis.h</c> exactly and do no checking.
-/// The span overloads check array sizes and the CSR structure first, so that METIS never reads
-/// or writes outside the buffers, then pin the spans and call the pointer overloads. In the span
-/// overloads an empty optional span is passed to METIS as <c>NULL</c>, which selects the METIS
-/// default for that input.
+/// </para>
+/// <para>
+/// The span overloads first check everything METIS itself does not, and that would otherwise make it
+/// read or write outside the buffers or never return: buffer sizes, the CSR structure (neighbours in
+/// range, no self-loops, every edge stored in both directions), non-negative weights whose totals fit
+/// in a 32-bit <c>idx_t</c>, and, once per process, that the loaded library is METIS 5.2 with a 32-bit
+/// <c>idx_t</c>. They then pin the spans and call the pointer overloads. An empty optional span is
+/// passed to METIS as <c>NULL</c>, which selects the METIS default for that input. METIS still checks
+/// the option values and reports problems through <see cref="MetisStatus"/>.
+/// </para>
 /// </remarks>
 public static unsafe partial class MetisNative
 {
