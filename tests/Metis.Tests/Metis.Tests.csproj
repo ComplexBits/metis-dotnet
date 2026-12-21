@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFrameworks>net8.0;net10.0</TargetFrameworks>
+    <OutputType>Exe</OutputType>
+    <IsTestProject>true</IsTestProject>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <RootNamespace>Metis.Tests</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" Version="4.0.4" />
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <!--
+    By default the tests build against src/Metis, with the native library for this machine copied
+    from runtimes/<rid>/native/. CI instead tests the packed NuGet package, so that the native
+    asset selection in the package is what gets exercised:
+
+      dotnet test -p:MetisPackageVersion=1.2.3 -p:MetisPackageSource=/path/to/folder/with/nupkg
+  -->
+  <ItemGroup Condition="'$(MetisPackageVersion)' == ''">
+    <ProjectReference Include="$(RepoRoot)src/Metis/Metis.csproj" />
+  </ItemGroup>
+
+  <PropertyGroup Condition="'$(MetisPackageVersion)' != ''">
+    <MetisPackageSource Condition="'$(MetisPackageSource)' == ''">$(RepoRoot)artifacts/packages</MetisPackageSource>
+    <RestoreAdditionalProjectSources>$(MetisPackageSource)</RestoreAdditionalProjectSources>
+    <!-- Keep the tested package out of the user-wide NuGet cache, so a re-pack is always picked up. -->
+    <RestorePackagesPath>$(RepoRoot)artifacts/test-packages</RestorePackagesPath>
+    <DefineConstants>$(DefineConstants);METIS_PACKAGE_TEST</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(MetisPackageVersion)' != ''">
+    <PackageReference Include="Metis.Net" Version="[$(MetisPackageVersion)]" />
+  </ItemGroup>
+
+</Project>
