@@ -20,6 +20,8 @@ same single file on every platform.
 
 - `external/METIS`, `external/GKlib`: upstream source, pinned as git
   submodules. METIS reports itself as 5.2.1.
+- `patches/`: fixes for METIS bugs, applied by CMake to copies in the build
+  directory. The submodules stay as upstream published them.
 - `CMakeLists.txt`: the build. GKlib is built with its own CMake project as a
   static archive. METIS's CMake project is not used, because its
   `conf/gkbuild.cmake` adds `-march=native` (the binary would only run on CPUs
@@ -28,6 +30,9 @@ same single file on every platform.
   `METIS_API` exports the same functions.
 - `test/smoke.c`: partitions and orders a small grid graph, checks the
   `idx_t` and `real_t` widths, and checks that only `METIS_*` is exported.
+- `test/options.c`: runs METIS with every combination of its on/off and enum
+  options on small random graphs, and with the inputs that crashed unpatched
+  METIS, and checks the results.
 - `licenses/`: copies of the upstream license files, shipped in the package.
   CI checks that they match the pinned submodules.
 
@@ -76,12 +81,31 @@ process-wide and so shared with the .NET runtime and every other thread:
 redirects those calls to thread-local versions in `src/gklib_shim.c`. Errors
 still unwind to the METIS function and come back as error codes. Seeded calls
 are reproducible on any thread, and the process's signal handlers and `rand()`
-sequence are never touched. The upstream source itself is not modified.
+sequence are never touched. The upstream files that use the shim are not edited.
 
 The shim's generator is splitmix64, so seeded partitions are reproducible
 within this package but do not match other METIS builds bit for bit. The smoke
 test checks the signal handlers, the `rand()` sequence and seed
 reproducibility.
+
+## Fixes to METIS
+
+METIS 5.2.1 crashes or never returns on some valid inputs, which in .NET takes
+the whole process down. Each file in `patches/` explains one bug and its fix:
+
+| Patch | Without it |
+|-------|------------|
+| `0001-ordering-endless-recursion.patch` | `METIS_NodeND` overflows the stack or never returns when one vertex has nearly all the weight, when nearly all vertices weigh 0, or when `UFACTOR` is 1000 or more. |
+| `0002-contiguous-empty-part.patch` | `METIS_PartGraphKway` with `CONTIG` reads before the start of an array when a part ends up empty. |
+| `0003-ordering-ignores-dropedges.patch` | `METIS_NodeND` with `DROPEDGES` reads out of bounds. The patch makes ordering ignore the option. |
+
+Where the first patch steps in, that part of the graph is ordered with minimum
+degree instead of nested dissection. A `UFACTOR` just under 1000 still lets
+METIS cut off a few vertices at a time, which is very slow on large graphs and
+needs stack in proportion to their size; the default for ordering is 200.
+
+Configuring fails if a patch does not apply. The changed lines are marked with
+`metis-dotnet:` comments.
 
 ## Building locally
 
@@ -89,7 +113,7 @@ reproducibility.
 git submodule update --init
 cmake -S native -B native/build -DCMAKE_BUILD_TYPE=Release
 cmake --build native/build --config Release --parallel
-ctest --test-dir native/build -C Release --output-on-failure
+ctest --test-dir native/build -C Release --output-on-failure --parallel 4
 cmake --install native/build --config Release --component runtime --prefix native/out --strip
 ```
 
@@ -99,7 +123,8 @@ cmake --install native/build --config Release --component runtime --prefix nativ
 touch `native/`, by hand, or from another workflow with `workflow_call`. Each
 job uploads an artifact named `native-<rid>` laid out as
 `runtimes/<rid>/native/<file>` plus `licenses/`, ready to merge into the
-package.
+package. A separate job runs the tests with AddressSanitizer and
+UndefinedBehaviorSanitizer, and uploads nothing.
 
 ## Updating METIS or GKlib
 
@@ -109,6 +134,11 @@ git -C native/external/METIS checkout <commit>
 # same for native/external/GKlib, then refresh native/licenses/ if CI says
 # the license files changed
 ```
+
+If a patch no longer applies, check whether upstream fixed the bug and delete
+or redo the patch. `metis_regressions` and `metis_options_*` in `ctest` show
+whether a fix is still needed. Run them with AddressSanitizer, as CI does,
+because reads out of bounds do not always fail in a normal build.
 
 Check `metis.h` for changes to the options enum before bumping METIS: the
 .NET bindings hard-code the option slot numbers.

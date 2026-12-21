@@ -70,6 +70,39 @@ public class OrderingTests
         AssertIsPermutationPair(144, ordering);
     }
 
+    /// <summary>
+    /// Vertex weights (light, one heavy vertex) and an imbalance that leave the whole graph on one
+    /// side of a separator. Unpatched METIS 5.2.1 splits that side again without end.
+    /// </summary>
+    [Theory]
+    [InlineData(1, 10_000, null)]
+    [InlineData(0, 1, null)]
+    [InlineData(0, 0, null)]
+    [InlineData(1, 1, 1000)]
+    [InlineData(1, 1, 5000)]
+    public void OrderingEndsWhenSeparatorsCannotBalanceTheGraph(int light, int heavy, int? ufactor)
+    {
+        var weights = Enumerable.Repeat(light, 400).ToArray();
+        weights[210] = heavy;
+        var graph = MetisGraph.FromAdjacencyList(TestGraphs.GridAdjacency(20, 20), weights);
+
+        foreach (bool separately in new[] { false, true })
+        {
+            var ordering = graph.ComputeOrdering(new OrderingOptions { UFactor = ufactor, OrderComponentsSeparately = separately });
+
+            AssertIsPermutationPair(400, ordering);
+        }
+    }
+
+    [Fact]
+    public void VertexWeightsAreAccepted()
+    {
+        var weights = Enumerable.Range(0, 400).Select(v => v % 7 + 1).ToArray();
+        var graph = MetisGraph.FromAdjacencyList(TestGraphs.GridAdjacency(20, 20), weights);
+
+        AssertIsPermutationPair(400, graph.ComputeOrdering());
+    }
+
     [Fact]
     public void EdgelessAndEmptyGraphsGetIdentity()
     {

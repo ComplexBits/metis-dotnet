@@ -1,0 +1,40 @@
+Stop METIS_NodeND from splitting the same graph again and again
+
+A separator can leave the whole graph on one side: when one vertex has nearly
+all the weight, when nearly all vertices weigh 0, or when
+UFACTOR is 1000 or more. METIS then dissects that side, which is the same
+graph, until the stack overflows or forever. Order such a side with minimum
+degree instead, as METIS does for small graphs.
+
+--- a/libmetis/ometis.c
++++ b/libmetis/ometis.c
+@@ -208,15 +208,17 @@
+   /* Free the memory of the top level graph */
+   FreeGraph(&graph);
+ 
++  /* metis-dotnet: a side that still has all the vertices would be split the
++     same way again without end, so order it with MMD instead */
+   /* Recurse on lgraph first, as its lastvtx depends on rgraph->nvtxs, which
+      will not be defined upon return from MlevelNestedDissection. */
+-  if (lgraph->nvtxs > MMDSWITCH && lgraph->nedges > 0) 
++  if (lgraph->nvtxs > MMDSWITCH && lgraph->nedges > 0 && lgraph->nvtxs < nvtxs) 
+     MlevelNestedDissection(ctrl, lgraph, order, lastvtx-rgraph->nvtxs);
+   else {
+     MMDOrder(ctrl, lgraph, order, lastvtx-rgraph->nvtxs); 
+     FreeGraph(&lgraph);
+   }
+-  if (rgraph->nvtxs > MMDSWITCH && rgraph->nedges > 0) 
++  if (rgraph->nvtxs > MMDSWITCH && rgraph->nedges > 0 && rgraph->nvtxs < nvtxs) 
+     MlevelNestedDissection(ctrl, rgraph, order, lastvtx);
+   else {
+     MMDOrder(ctrl, rgraph, order, lastvtx); 
+@@ -279,7 +281,8 @@
+        inside MlevelNestedDissectionCC, and as such it will be undefined. */
+     snvtxs = sgraphs[i]->nvtxs;
+ 
+-    if (sgraphs[i]->nvtxs > MMDSWITCH && sgraphs[i]->nedges > 0) {
++    /* metis-dotnet: do not split a graph again that the last split left whole */
++    if (sgraphs[i]->nvtxs > MMDSWITCH && sgraphs[i]->nedges > 0 && sgraphs[i]->nvtxs < nvtxs) {
+       MlevelNestedDissectionCC(ctrl, sgraphs[i], order, lastvtx-rnvtxs);
+     }
+     else {

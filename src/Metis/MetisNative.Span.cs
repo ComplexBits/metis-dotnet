@@ -18,7 +18,7 @@ public static unsafe partial class MetisNative
     /// <param name="ncon">Number of balancing constraints, at least 1.</param>
     /// <param name="vwgt">Vertex weights, <c>nvtxs * ncon</c> elements, or empty for unit weights.</param>
     /// <param name="vsize">Vertex sizes for communication volume, <c>nvtxs</c> elements, or empty.</param>
-    /// <param name="adjwgt">Edge weights, <c>xadj[nvtxs]</c> elements, or empty for unit weights.</param>
+    /// <param name="adjwgt">Edge weights of at least 1, <c>xadj[nvtxs]</c> elements, or empty for unit weights.</param>
     /// <param name="tpwgts">Target part weights, <c>nparts * ncon</c> elements, or empty for equal parts.</param>
     /// <param name="ubvec">Allowed load imbalance per constraint, <c>ncon</c> elements, or empty.</param>
     /// <param name="options">Options array of <see cref="NOptions"/> elements, or empty for defaults.</param>
@@ -31,7 +31,8 @@ public static unsafe partial class MetisNative
     /// </remarks>
     /// <exception cref="ArgumentException">
     /// A buffer is too short, the CSR structure is invalid, the graph has a self-loop or an edge stored in
-    /// one direction only, or a weight is negative or the weights do not fit in a 32-bit <c>idx_t</c>.
+    /// one direction only, a vertex weight or size is negative, an edge weight is less than 1, or the
+    /// weights do not fit in a 32-bit <c>idx_t</c>.
     /// </exception>
     /// <exception cref="InvalidOperationException">The loaded native library is not METIS 5.2 with a 32-bit <c>idx_t</c>.</exception>
     /// <exception cref="DllNotFoundException">The native METIS library could not be loaded.</exception>
@@ -58,7 +59,7 @@ public static unsafe partial class MetisNative
     /// <param name="ncon">Number of balancing constraints, at least 1.</param>
     /// <param name="vwgt">Vertex weights, <c>nvtxs * ncon</c> elements, or empty for unit weights.</param>
     /// <param name="vsize">Vertex sizes for communication volume, <c>nvtxs</c> elements, or empty.</param>
-    /// <param name="adjwgt">Edge weights, <c>xadj[nvtxs]</c> elements, or empty for unit weights.</param>
+    /// <param name="adjwgt">Edge weights of at least 1, <c>xadj[nvtxs]</c> elements, or empty for unit weights.</param>
     /// <param name="tpwgts">Target part weights, <c>nparts * ncon</c> elements, or empty for equal parts.</param>
     /// <param name="ubvec">Allowed load imbalance per constraint, <c>ncon</c> elements, or empty.</param>
     /// <param name="options">Options array of <see cref="NOptions"/> elements, or empty for defaults.</param>
@@ -71,7 +72,8 @@ public static unsafe partial class MetisNative
     /// </remarks>
     /// <exception cref="ArgumentException">
     /// A buffer is too short, the CSR structure is invalid, the graph has a self-loop or an edge stored in
-    /// one direction only, or a weight is negative or the weights do not fit in a 32-bit <c>idx_t</c>.
+    /// one direction only, a vertex weight or size is negative, an edge weight is less than 1, or the
+    /// weights do not fit in a 32-bit <c>idx_t</c>.
     /// </exception>
     /// <exception cref="InvalidOperationException">The loaded native library is not METIS 5.2 with a 32-bit <c>idx_t</c>.</exception>
     /// <exception cref="DllNotFoundException">The native METIS library could not be loaded.</exception>
@@ -117,7 +119,7 @@ public static unsafe partial class MetisNative
         RequireLength<int>(perm, nvtxs, nameof(perm));
         RequireLength<int>(iperm, nvtxs, nameof(iperm));
         RequireOptionalLength(vwgt, nvtxs, nameof(vwgt));
-        ValidateWeights(vwgt, nvtxs, 1, nameof(vwgt));
+        ValidateWeights(vwgt, nvtxs, 1, minimum: 0, nameof(vwgt));
 
         if (nvtxs == 0)
         {
@@ -176,9 +178,9 @@ public static unsafe partial class MetisNative
         RequireOptionalLength(adjwgt, nedges, nameof(adjwgt));
         RequireOptionalLength(tpwgts, (long)nparts * ncon, nameof(tpwgts));
         RequireOptionalLength(ubvec, ncon, nameof(ubvec));
-        ValidateWeights(vwgt, nvtxs, ncon, nameof(vwgt));
-        ValidateWeights(vsize, nvtxs, 1, nameof(vsize));
-        ValidateWeights(adjwgt, nedges, 1, nameof(adjwgt));
+        ValidateWeights(vwgt, nvtxs, ncon, minimum: 0, nameof(vwgt));
+        ValidateWeights(vsize, nvtxs, 1, minimum: 0, nameof(vsize));
+        ValidateWeights(adjwgt, nedges, 1, minimum: 1, nameof(adjwgt));
         if (!options.IsEmpty && options[(int)MetisOption.ObjType] == (int)MetisObjective.Vol)
         {
             ValidateVolumeWeights(xadj, adjncy, vsize, nvtxs, NumberingBase(options));
@@ -340,10 +342,11 @@ public static unsafe partial class MetisNative
         => new($"The graph must be undirected, but vertex {from + numbering} lists {to + numbering} as a neighbour more often than {to + numbering} lists {from + numbering}. Store both directions of every edge, not one triangle of a matrix pattern.", "adjncy");
 
     /// <summary>
-    /// Checks that weights are not negative and that each constraint's total fits in a 32-bit
-    /// <c>idx_t</c>; METIS sums them in <c>idx_t</c> and overflows its own buffers otherwise.
+    /// Checks that weights are not below the minimum and that each constraint's total fits in a 32-bit
+    /// <c>idx_t</c>; METIS sums them in <c>idx_t</c> and overflows its own buffers otherwise. Edge
+    /// weights must be at least 1: with a weight of 0, METIS reads out of bounds while coarsening.
     /// </summary>
-    private static void ValidateWeights(ReadOnlySpan<int> weights, int rows, int ncon, string paramName)
+    private static void ValidateWeights(ReadOnlySpan<int> weights, int rows, int ncon, int minimum, string paramName)
     {
         if (weights.IsEmpty || rows == 0)
         {
@@ -358,9 +361,9 @@ public static unsafe partial class MetisNative
             for (int c = 0; c < ncon; c++, k++)
             {
                 int w = weights[k];
-                if (w < 0)
+                if (w < minimum)
                 {
-                    throw new ArgumentException($"{paramName}[{k}] = {w} is negative. METIS needs weights of 0 or more.", paramName);
+                    throw new ArgumentException($"{paramName}[{k}] = {w} is too small. METIS needs {paramName} values of {minimum} or more.", paramName);
                 }
 
                 totals[c] += w;

@@ -19,14 +19,16 @@ Upstream source used for the native libraries:
   GKlib  https://github.com/KarypisLab/GKlib
          commit a4aeab508ee27ae102ce9b5fcc268615d07eb400 (v0.0.1)
 
-The upstream source files are not edited, but the build changes how five of
-them compile: native/src/gklib_shim.h is force-included into GKlib's
-src/csr.c, src/error.c, src/gk_util.c and src/random.c and into METIS's
-libmetis/meshpart.c. It redirects their signal(), raise(), rand() and srand()
-calls to thread-local versions in native/src/gklib_shim.c, so METIS calls never
-replace the process's signal handlers or share random number state with other
-threads. rand() there is a splitmix64 generator, so seeded results differ
-from other METIS builds.
+metis-dotnet changes METIS in two ways. The build applies the bug fixes in
+native/patches/ to METIS's libmetis/contig.c, libmetis/ometis.c and
+libmetis/options.c; the changes are marked with "metis-dotnet:" comments. The
+build also force-includes native/src/gklib_shim.h, without editing the files,
+into GKlib's src/csr.c, src/error.c, src/gk_util.c and src/random.c and into
+METIS's libmetis/meshpart.c. The shim redirects their signal(), raise(),
+rand() and srand() calls to thread-local versions in native/src/gklib_shim.c,
+so METIS calls never replace the process's signal handlers or share random
+number state with other threads. rand() there is a splitmix64 generator, so
+seeded results differ from other METIS builds.
 
 The build scripts are in the native/ directory of
 https://github.com/knizkar/metis-dotnet at the git tag that matches this

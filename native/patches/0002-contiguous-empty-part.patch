@@ -1,0 +1,18 @@
+Skip empty parts when METIS_PartGraphKway makes parts contiguous
+
+EliminateComponents looks for the heaviest component of every part. For a part
+without vertices it read cptr[-1], before the start of the array.
+
+--- a/libmetis/contig.c
++++ b/libmetis/contig.c
+@@ -398,6 +398,10 @@
+ 
+     /* Assign the heaviest component of each partition to its original partition */
+     for (ntodo=0, i=0; i<nparts; i++) {
++      /* metis-dotnet: a part without vertices has no component to assign */
++      if (pcptr[i+1] == pcptr[i])
++        continue;
++
+       if (pcptr[i+1]-pcptr[i] == 1)
+         bestcid = pcind[pcptr[i]];
+       else {

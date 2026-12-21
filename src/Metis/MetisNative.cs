@@ -14,11 +14,12 @@ namespace Metis;
 /// <para>
 /// The span overloads first check everything METIS itself does not, and that would otherwise make it
 /// read or write outside the buffers or never return: buffer sizes, the CSR structure (neighbours in
-/// range, no self-loops, every edge stored in both directions), non-negative weights whose totals fit
-/// in a 32-bit <c>idx_t</c>, and, once per process, that the loaded library is METIS 5.2 with a 32-bit
-/// <c>idx_t</c>. They then pin the spans and call the pointer overloads. An empty optional span is
-/// passed to METIS as <c>NULL</c>, which selects the METIS default for that input. METIS still checks
-/// the option values and reports problems through <see cref="MetisStatus"/>.
+/// range, no self-loops, every edge stored in both directions), vertex weights of at least 0 and edge
+/// weights of at least 1 whose totals fit in a 32-bit <c>idx_t</c>, and, once per process, that the
+/// loaded library is METIS 5.2 with a 32-bit <c>idx_t</c>. They then pin the spans and call the
+/// pointer overloads. An empty optional span is passed to METIS as <c>NULL</c>, which selects the
+/// METIS default for that input. METIS still checks the option values and reports problems through
+/// <see cref="MetisStatus"/>.
 /// </para>
 /// </remarks>
 public static unsafe partial class MetisNative
@@ -42,7 +43,7 @@ public static unsafe partial class MetisNative
     /// <param name="adjncy">CSR adjacency lists, <c>xadj[nvtxs]</c> elements.</param>
     /// <param name="vwgt">Vertex weights, <c>nvtxs * ncon</c> elements, or <c>NULL</c> for unit weights.</param>
     /// <param name="vsize">Vertex sizes for communication volume, <c>nvtxs</c> elements, or <c>NULL</c>.</param>
-    /// <param name="adjwgt">Edge weights, <c>xadj[nvtxs]</c> elements, or <c>NULL</c> for unit weights.</param>
+    /// <param name="adjwgt">Edge weights of at least 1, <c>xadj[nvtxs]</c> elements, or <c>NULL</c> for unit weights.</param>
     /// <param name="nparts">Number of parts.</param>
     /// <param name="tpwgts">Target part weights, <c>nparts * ncon</c> elements, or <c>NULL</c> for equal parts.</param>
     /// <param name="ubvec">Allowed load imbalance per constraint, <c>ncon</c> elements, or <c>NULL</c>.</param>
@@ -66,7 +67,7 @@ public static unsafe partial class MetisNative
     /// <param name="adjncy">CSR adjacency lists, <c>xadj[nvtxs]</c> elements.</param>
     /// <param name="vwgt">Vertex weights, <c>nvtxs * ncon</c> elements, or <c>NULL</c> for unit weights.</param>
     /// <param name="vsize">Vertex sizes for communication volume, <c>nvtxs</c> elements, or <c>NULL</c>.</param>
-    /// <param name="adjwgt">Edge weights, <c>xadj[nvtxs]</c> elements, or <c>NULL</c> for unit weights.</param>
+    /// <param name="adjwgt">Edge weights of at least 1, <c>xadj[nvtxs]</c> elements, or <c>NULL</c> for unit weights.</param>
     /// <param name="nparts">Number of parts.</param>
     /// <param name="tpwgts">Target part weights, <c>nparts * ncon</c> elements, or <c>NULL</c> for equal parts.</param>
     /// <param name="ubvec">Allowed load imbalance per constraint, <c>ncon</c> elements, or <c>NULL</c>.</param>

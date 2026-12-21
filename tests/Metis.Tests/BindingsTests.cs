@@ -48,8 +48,10 @@ public class BindingsTests
         }
     }
 
-    [Fact]
-    public void OneBasedNumberingWorksEndToEnd()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void OneBasedNumberingWorksEndToEnd(bool kway)
     {
         int[] xadj = [.. TestGraphs.ManualXadj.Select(x => x + 1)];
         int[] adjncy = [.. TestGraphs.ManualAdjncy.Select(v => v + 1)];
@@ -57,7 +59,11 @@ public class BindingsTests
         options[(int)MetisOption.Numbering] = 1;
         var part = new int[15];
 
-        Assert.Equal(MetisStatus.Ok, MetisNative.PartGraphKway(xadj, adjncy, 2, part, out int objval, options: options));
+        var status = kway
+            ? MetisNative.PartGraphKway(xadj, adjncy, 2, part, out int objval, options: options)
+            : MetisNative.PartGraphRecursive(xadj, adjncy, 2, part, out objval, options: options);
+
+        Assert.Equal(MetisStatus.Ok, status);
 
         // METIS converts the arrays to 0-based internally and must restore them, and reports 1-based parts.
         Assert.Equal(TestGraphs.ManualXadj.Select(x => x + 1), xadj);
@@ -125,6 +131,32 @@ public class BindingsTests
         Assert.Equal("vwgt", vwgt.ParamName);
         Assert.Equal("adjwgt", adjwgt.ParamName);
         Assert.Equal("vsize", vsize.ParamName);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ZeroEdgeWeightsAreRejected(bool kway)
+    {
+        // METIS needs edge weights above 0 and reads out of bounds without them.
+        int[] weights = [.. Enumerable.Repeat(1, 43), 0];
+
+        var error = Assert.Throws<ArgumentException>(() => kway
+            ? MetisNative.PartGraphKway(ManualXadj(), ManualAdjncy(), 2, new int[15], out _, adjwgt: weights)
+            : MetisNative.PartGraphRecursive(ManualXadj(), ManualAdjncy(), 2, new int[15], out _, adjwgt: weights));
+
+        Assert.Equal("adjwgt", error.ParamName);
+        Assert.Contains("adjwgt[43] = 0", error.Message);
+    }
+
+    [Fact]
+    public void ZeroVertexWeightsAndSizesAreAccepted()
+    {
+        int[] zeroFirst = [0, .. Enumerable.Repeat(1, 14)];
+
+        var status = MetisNative.PartGraphKway(ManualXadj(), ManualAdjncy(), 2, new int[15], out _, vwgt: zeroFirst, vsize: zeroFirst);
+
+        Assert.Equal(MetisStatus.Ok, status);
     }
 
     [Fact]

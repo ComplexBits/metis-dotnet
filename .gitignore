@@ -58,3 +58,6 @@ nunit-*.xml
 
 # Native METIS builds (produced by the native workflow, see .github/workflows/native.yml)
 /runtimes/
+
+# Working notes from AI coding tools; lasting decisions go in docs/design.md
+/docs/superpowers/
