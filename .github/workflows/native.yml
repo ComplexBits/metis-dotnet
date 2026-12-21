@@ -9,6 +9,14 @@ name: native
 
 on:
   push:
+    branches: [main]
+    paths:
+      - 'native/**'
+      - '.gitmodules'
+      - '.github/workflows/native.yml'
+  # On pull requests the paths filter looks at the whole PR diff, so a rebase
+  # or force-push that only changes other files still gets checked.
+  pull_request:
     paths:
       - 'native/**'
       - '.gitmodules'
