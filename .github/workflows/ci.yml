@@ -97,6 +97,15 @@ jobs:
       - name: Check the package contents
         run: eng/verify-package.sh artifacts/packages/Metis.Net.${{ steps.version.outputs.version }}.nupkg
 
+      - name: Run the samples with the package (linux-x64)
+        run: |
+          for project in samples/*/*.csproj; do
+            echo "::group::$project"
+            dotnet run --project "$project" --configuration Release \
+              -p:MetisPackageVersion=${{ steps.version.outputs.version }}
+            echo "::endgroup::"
+          done
+
       - uses: actions/upload-artifact@v7
         with:
           name: nuget-packages
