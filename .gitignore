@@ -55,3 +55,6 @@ CodeCoverage/
 *.VisualState.xml
 TestResult.xml
 nunit-*.xml
+
+# Native METIS builds (produced by the native workflow, see .github/workflows/native.yml)
+/runtimes/
