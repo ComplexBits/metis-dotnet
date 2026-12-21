@@ -32,6 +32,8 @@ jobs:
     name: Pack
     needs: native
     runs-on: ubuntu-latest
+    # A METIS bug can make a test run forever, so do not wait for GitHub's limit of 6 hours.
+    timeout-minutes: 15
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
@@ -123,6 +125,7 @@ jobs:
           - rid: osx-arm64
             os: macos-latest
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v6
 

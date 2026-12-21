@@ -123,7 +123,8 @@ cmake --install native/build --config Release --component runtime --prefix nativ
 touch `native/`, by hand, or from another workflow with `workflow_call`. Each
 job uploads an artifact named `native-<rid>` laid out as
 `runtimes/<rid>/native/<file>` plus `licenses/`, ready to merge into the
-package.
+package. A separate job runs the tests with AddressSanitizer and
+UndefinedBehaviorSanitizer, and uploads nothing.
 
 ## Updating METIS or GKlib
 

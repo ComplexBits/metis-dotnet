@@ -90,7 +90,7 @@ jobs:
         run: cmake --build build --config Release --parallel
 
       - name: Test
-        run: ctest --test-dir build -C Release --output-on-failure
+        run: ctest --test-dir build -C Release --output-on-failure --parallel 4
 
       # THIRD-PARTY-NOTICES.txt relies on GKlib's LGPL getopt and regex code
       # (src/getopt.c, src/gkregex.c) not being linked into the library.
@@ -156,3 +156,27 @@ jobs:
           name: native-${{ matrix.rid }}
           path: staging/
           if-no-files-found: error
+
+  # METIS bugs often read or write out of bounds without crashing, so run the
+  # same tests with AddressSanitizer (which also reports memory leaks) and
+  # UndefinedBehaviorSanitizer as well.
+  sanitize:
+    name: Sanitizers (linux-x64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: true
+          persist-credentials: false
+
+      - name: Configure
+        run: >
+          cmake -S native -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=gcc
+          "-DCMAKE_C_FLAGS=-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -g"
+
+      - name: Build
+        run: cmake --build build --parallel
+
+      - name: Test
+        run: ctest --test-dir build --output-on-failure --parallel 4

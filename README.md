@@ -3,6 +3,8 @@
 .NET bindings for [METIS](https://github.com/KarypisLab/METIS), the serial graph partitioning and
 fill-reducing matrix ordering library from the Karypis Lab. One NuGet package carries the managed
 assembly and native METIS 5.2.1 builds for every supported platform, so there is nothing else to install.
+The builds include [fixes](https://github.com/knizkar/metis-dotnet/tree/main/native#fixes-to-metis) for
+inputs that crash or hang METIS 5.2.1.
 
 | Platform | RIDs |
 | --- | --- |
@@ -120,7 +122,7 @@ dotnet test --project tests/Metis.Tests
 ```
 
 CI builds the native libraries, packs one package with all of them, and runs the tests against that
-package on Windows, Linux and macOS, x64 and arm64. To test a package locally:
+package on every supported platform. To test a package locally:
 
 ```shell
 dotnet pack src/Metis -c Release -o artifacts/packages -p:Version=0.1.0-local.1
