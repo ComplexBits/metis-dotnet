@@ -163,9 +163,9 @@ Requires the .NET 10 SDK (and the .NET 8 runtime to run the `net8.0` tests).
 dotnet test --project tests/Metis.Tests
 ```
 
-CI builds the native libraries, packs one package with all of them, and runs the tests against that
-package on every supported platform. To test a package locally, with the native libraries of your machine
-only:
+CI builds the native libraries, packs one package with all of them, and runs the tests and the samples
+with that package on every supported platform. To test a package locally, with the native libraries of
+your machine only:
 
 ```shell
 dotnet pack src/Metis -c Release -o artifacts/packages -p:Version=0.1.0-local.1 -p:AllowMissingNativeRuntimes=true
