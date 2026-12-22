@@ -49,6 +49,12 @@ jobs:
             os: windows-2022
             files: metis.dll metis64.dll
             cmake-args: -A x64
+            machine: x64
+          - rid: win-arm64
+            os: windows-11-arm
+            files: metis.dll metis64.dll
+            cmake-args: -A ARM64
+            machine: ARM64
           - rid: linux-x64
             os: ubuntu-24.04
             container: quay.io/pypa/manylinux_2_28_x86_64
@@ -139,7 +145,8 @@ jobs:
         run: |
           if [ "$RUNNER_OS" = Windows ]; then
             vswhere="/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe"
-            dumpbin="$("$vswhere" -latest -products '*' -find 'VC/Tools/MSVC/**/bin/Hostx64/x64/dumpbin.exe' | head -n 1 | tr -d '\r')"
+            arch="${{ matrix.machine }}"
+            dumpbin="$("$vswhere" -latest -products '*' -find "VC/Tools/MSVC/**/bin/Host$arch/$arch/dumpbin.exe" | head -n 1 | tr -d '\r')"
           fi
           for file in ${{ matrix.files }}; do
             lib="staging/runtimes/${{ matrix.rid }}/native/$file"
@@ -157,6 +164,8 @@ jobs:
                 otool -l "$lib" | grep -A4 LC_BUILD_VERSION
                 otool -L "$lib" ;;
               Windows)
+                # Windows on arm64 also runs x64 programs, so the tests would not notice an x64 build.
+                "$dumpbin" -nologo -headers "$lib" | grep -E "machine \\(${{ matrix.machine }}\\)"
                 # With the static CRT, the DLLs should import only Windows system DLLs.
                 "$dumpbin" -nologo -dependents "$lib"
                 "$dumpbin" -nologo -exports "$lib"

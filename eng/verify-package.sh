@@ -16,6 +16,8 @@ required=(
   lib/net10.0/Metis.Net.xml
   runtimes/win-x64/native/metis.dll
   runtimes/win-x64/native/metis64.dll
+  runtimes/win-arm64/native/metis.dll
+  runtimes/win-arm64/native/metis64.dll
   runtimes/linux-x64/native/libmetis.so
   runtimes/linux-x64/native/libmetis64.so
   runtimes/linux-arm64/native/libmetis.so
