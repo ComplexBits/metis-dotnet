@@ -16,7 +16,8 @@ This package contains two kinds of files:
 Upstream source used for the native libraries:
 
   METIS  https://github.com/KarypisLab/METIS
-         commit f86e4e1cd6f891a22676845f6f38a278b028919c (5.2.1)
+         commit f86e4e1cd6f891a22676845f6f38a278b028919c
+         (a development version after the 5.2.1 release)
   GKlib  https://github.com/KarypisLab/GKlib
          commit a4aeab508ee27ae102ce9b5fcc268615d07eb400 (v0.0.1)
 

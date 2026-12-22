@@ -14,9 +14,11 @@ Why the library is built the way it is. The [README](../README.md) explains how 
   makes it corrupt memory or never return, which takes the whole process down. The span overloads
   therefore check sizes, the CSR structure and the weights, and throw. METIS checks the option values
   itself and reports problems through `MetisStatus`.
-- **The native library is checked once per process.** Linux distributions ship METIS 5.1.0, whose
-  option slots differ from 5.2.1. If that copy is found first, the span overloads throw instead of
-  running with the wrong options.
+- **The native library is checked once per process.** Other METIS versions number their options
+  differently: 5.1.0, which Ubuntu ships, and also the 5.2.1 release, although the development version
+  in the package still calls itself 5.2.1. If such a copy is found first, the span overloads throw instead
+  of running with the wrong options. The check orders a tiny graph with 1-based numbering, which works
+  only when that option is in the expected slot.
 - **`LibraryImport`, not `DllImport`.** The marshalling code is generated at compile time, which works
   with trimming and native AOT. Calls are marked `cdecl`, because 32-bit Windows defaults to `stdcall`.
 - **The array type picks the integer width.** `int` overloads call the library with a 32-bit `idx_t`, and

@@ -33,7 +33,7 @@ public static unsafe partial class MetisNative
     /// one direction only, a vertex weight or size is negative, an edge weight is less than 1, or the
     /// weights do not fit in a 32-bit <c>idx_t</c>.
     /// </exception>
-    /// <exception cref="InvalidOperationException">The loaded native library is not METIS 5.2 with a 32-bit <c>idx_t</c>.</exception>
+    /// <exception cref="InvalidOperationException">The loaded native library is another METIS version, or not built with a 32-bit <c>idx_t</c>.</exception>
     /// <exception cref="DllNotFoundException">The native METIS library could not be loaded.</exception>
     /// <exception cref="ArgumentOutOfRangeException">
     /// <paramref name="nparts"/> or <paramref name="ncon"/> is less than 1, or <c>nparts * ncon</c> or
@@ -74,7 +74,7 @@ public static unsafe partial class MetisNative
     /// one direction only, a vertex weight or size is negative, an edge weight is less than 1, or the
     /// weights do not fit in a 32-bit <c>idx_t</c>.
     /// </exception>
-    /// <exception cref="InvalidOperationException">The loaded native library is not METIS 5.2 with a 32-bit <c>idx_t</c>.</exception>
+    /// <exception cref="InvalidOperationException">The loaded native library is another METIS version, or not built with a 32-bit <c>idx_t</c>.</exception>
     /// <exception cref="DllNotFoundException">The native METIS library could not be loaded.</exception>
     /// <exception cref="ArgumentOutOfRangeException">
     /// <paramref name="nparts"/> or <paramref name="ncon"/> is less than 1, or <c>nparts * ncon</c> or
@@ -108,7 +108,7 @@ public static unsafe partial class MetisNative
     /// A buffer is too short, the CSR structure is invalid, the graph has a self-loop or an edge stored in
     /// one direction only, or a weight is negative or the weights do not fit in a 32-bit <c>idx_t</c>.
     /// </exception>
-    /// <exception cref="InvalidOperationException">The loaded native library is not METIS 5.2 with a 32-bit <c>idx_t</c>.</exception>
+    /// <exception cref="InvalidOperationException">The loaded native library is another METIS version, or not built with a 32-bit <c>idx_t</c>.</exception>
     /// <exception cref="DllNotFoundException">The native METIS library could not be loaded.</exception>
     public static MetisStatus NodeND(
         Span<int> xadj, Span<int> adjncy, Span<int> perm, Span<int> iperm,
@@ -134,7 +134,7 @@ public static unsafe partial class MetisNative
     /// <param name="options">Options array to fill, at least <see cref="NOptions"/> elements.</param>
     /// <returns>The METIS status code.</returns>
     /// <exception cref="ArgumentException"><paramref name="options"/> is shorter than <see cref="NOptions"/>.</exception>
-    /// <exception cref="InvalidOperationException">The loaded native library is not METIS 5.2 with a 32-bit <c>idx_t</c>.</exception>
+    /// <exception cref="InvalidOperationException">The loaded native library is another METIS version, or not built with a 32-bit <c>idx_t</c>.</exception>
     /// <exception cref="DllNotFoundException">The native METIS library could not be loaded.</exception>
     public static MetisStatus SetDefaultOptions(Span<int> options)
     {
@@ -176,8 +176,8 @@ public static unsafe partial class MetisNative
     private static volatile bool s_libraryChecked;
 
     /// <summary>
-    /// Makes sure, once per process, that the library "metis" resolves to is METIS 5.2 built with a
-    /// 32-bit <c>idx_t</c>.
+    /// Makes sure, once per process, that the library "metis" resolves to is the METIS version these
+    /// bindings are for, built with a 32-bit <c>idx_t</c>.
     /// </summary>
     private static void EnsureCompatibleLibrary()
     {

@@ -73,7 +73,7 @@ public static unsafe partial class MetisNative
     /// <paramref name="nparts"/> or <paramref name="ncon"/> is less than 1, or <c>nparts * ncon</c> or
     /// <c>nvtxs * ncon</c> is over <see cref="int.MaxValue"/>.
     /// </exception>
-    /// <exception cref="InvalidOperationException">The loaded native library is not METIS 5.2 with a 64-bit <c>idx_t</c>.</exception>
+    /// <exception cref="InvalidOperationException">The loaded native library is another METIS version, or not built with a 64-bit <c>idx_t</c>.</exception>
     /// <exception cref="DllNotFoundException">The native METIS library could not be loaded.</exception>
     public static MetisStatus PartGraphKway(
         Span<long> xadj, Span<long> adjncy, int nparts, Span<long> part, out long objval,
@@ -101,7 +101,7 @@ public static unsafe partial class MetisNative
     /// <paramref name="nparts"/> or <paramref name="ncon"/> is less than 1, or <c>nparts * ncon</c> or
     /// <c>nvtxs * ncon</c> is over <see cref="int.MaxValue"/>.
     /// </exception>
-    /// <exception cref="InvalidOperationException">The loaded native library is not METIS 5.2 with a 64-bit <c>idx_t</c>.</exception>
+    /// <exception cref="InvalidOperationException">The loaded native library is another METIS version, or not built with a 64-bit <c>idx_t</c>.</exception>
     /// <exception cref="DllNotFoundException">The native METIS library could not be loaded.</exception>
     public static MetisStatus PartGraphRecursive(
         Span<long> xadj, Span<long> adjncy, int nparts, Span<long> part, out long objval,
@@ -124,7 +124,7 @@ public static unsafe partial class MetisNative
     /// A buffer is too short, the CSR structure is invalid, the graph has a self-loop or an edge stored in
     /// one direction only, or a weight is negative or the weights do not fit in a 64-bit <c>idx_t</c>.
     /// </exception>
-    /// <exception cref="InvalidOperationException">The loaded native library is not METIS 5.2 with a 64-bit <c>idx_t</c>.</exception>
+    /// <exception cref="InvalidOperationException">The loaded native library is another METIS version, or not built with a 64-bit <c>idx_t</c>.</exception>
     /// <exception cref="DllNotFoundException">The native METIS library could not be loaded.</exception>
     public static MetisStatus NodeND(
         Span<long> xadj, Span<long> adjncy, Span<long> perm, Span<long> iperm,
@@ -150,7 +150,7 @@ public static unsafe partial class MetisNative
     /// </summary>
     /// <inheritdoc cref="SetDefaultOptions(Span{int})" path="/param|/returns"/>
     /// <exception cref="ArgumentException"><paramref name="options"/> is shorter than <see cref="NOptions"/>.</exception>
-    /// <exception cref="InvalidOperationException">The loaded native library is not METIS 5.2 with a 64-bit <c>idx_t</c>.</exception>
+    /// <exception cref="InvalidOperationException">The loaded native library is another METIS version, or not built with a 64-bit <c>idx_t</c>.</exception>
     /// <exception cref="DllNotFoundException">The native METIS library could not be loaded.</exception>
     public static MetisStatus SetDefaultOptions(Span<long> options)
     {
@@ -192,8 +192,8 @@ public static unsafe partial class MetisNative
     private static volatile bool s_library64Checked;
 
     /// <summary>
-    /// Makes sure, once per process, that the library "metis64" resolves to is METIS 5.2 built with a
-    /// 64-bit <c>idx_t</c>.
+    /// Makes sure, once per process, that the library "metis64" resolves to is the METIS version these
+    /// bindings are for, built with a 64-bit <c>idx_t</c>.
     /// </summary>
     private static void EnsureCompatibleLibrary64()
     {

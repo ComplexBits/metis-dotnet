@@ -270,9 +270,10 @@ public static unsafe partial class MetisNative
     }
 
     /// <summary>
-    /// Makes sure that the library a name resolves to is METIS 5.2 with the expected <c>idx_t</c>.
-    /// Another METIS on the search path, such as a distribution's 5.1.0, uses different option slots or
-    /// array widths and would corrupt memory.
+    /// Makes sure that the library a name resolves to has the option slots of the METIS in this package and
+    /// the expected <c>idx_t</c>. Another METIS on the search path, such as a distribution's 5.1.0 or the 5.2.1
+    /// release, uses different option slots or array widths, so options would land in the wrong slots or
+    /// METIS would corrupt memory.
     /// </summary>
     private static void CheckLibrary(string name, int idxBits)
     {
@@ -282,8 +283,7 @@ public static unsafe partial class MetisNative
         if (!NativeLibrary.TryGetExport(handle, "METIS_CacheFriendlyReordering", out _))
         {
             throw new InvalidOperationException(
-                $"The native library \"{name}\" that was loaded is older than METIS 5.2. These bindings need METIS 5.2.1 built with " +
-                $"{idxBits}-bit idx_t and 32-bit real_t, like the one this package ships; another METIS on the library search path was probably found first.");
+                $"The native library \"{name}\" that was loaded is older than METIS 5.2. {Requirement(idxBits)}");
         }
 
         // SetDefaultOptions sets NOptions idx_t values to -1, which only a 64-bit idx_t makes fill the whole probe.
@@ -302,8 +302,48 @@ public static unsafe partial class MetisNative
         if (loadedBits != idxBits)
         {
             throw new InvalidOperationException(
-                $"The native library \"{name}\" that was loaded uses a {loadedBits}-bit idx_t. These bindings need METIS 5.2.1 built with " +
-                $"{idxBits}-bit idx_t and 32-bit real_t, like the one this package ships.");
+                $"The native library \"{name}\" that was loaded uses a {loadedBits}-bit idx_t. {Requirement(idxBits)}");
+        }
+
+        if (!HasExpectedOptionSlots(idxBits))
+        {
+            throw new InvalidOperationException(
+                $"The native library \"{name}\" that was loaded is a METIS version with other option numbers, such as the 5.2.1 release. {Requirement(idxBits)}");
+        }
+
+        static string Requirement(int idxBits) =>
+            $"These bindings need the METIS version that this package ships, built with {idxBits}-bit idx_t and 32-bit real_t. " +
+            "Another METIS on the library search path was probably found first.";
+    }
+
+    /// <summary>
+    /// Whether the loaded library reads <see cref="MetisOption.Numbering"/> from the slot these bindings
+    /// use. The version number does not tell: the 5.2.1 release and the later development version in this
+    /// package both say 5.2.1, but number the slots from 10 on differently.
+    /// </summary>
+    private static bool HasExpectedOptionSlots(int idxBits)
+    {
+        // Two vertices joined by an edge, in arrays that are valid with 1-based and with 0-based numbering:
+        // the neighbour lists are the first two elements of adjncy or the last two. Asking for 1-based
+        // numbering gives a 1-based ordering only if the option is in the right slot. In the 5.2.1 release
+        // that slot is UFactor, where 1 is valid too.
+        if (idxBits == 64)
+        {
+            long nvtxs = 2;
+            long* xadj = stackalloc long[] { 1, 2, 3 }, adjncy = stackalloc long[] { 2, 1, 0 };
+            long* perm = stackalloc long[2], iperm = stackalloc long[2], options = stackalloc long[NOptions];
+            SetDefaultOptions(options);
+            options[(int)MetisOption.Numbering] = 1;
+            return NodeND(&nvtxs, xadj, adjncy, null, options, perm, iperm) == MetisStatus.Ok && perm[0] + perm[1] == 3;
+        }
+        else
+        {
+            int nvtxs = 2;
+            int* xadj = stackalloc int[] { 1, 2, 3 }, adjncy = stackalloc int[] { 2, 1, 0 };
+            int* perm = stackalloc int[2], iperm = stackalloc int[2], options = stackalloc int[NOptions];
+            SetDefaultOptions(options);
+            options[(int)MetisOption.Numbering] = 1;
+            return NodeND(&nvtxs, xadj, adjncy, null, options, perm, iperm) == MetisStatus.Ok && perm[0] + perm[1] == 3;
         }
     }
 

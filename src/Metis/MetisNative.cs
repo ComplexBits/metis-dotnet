@@ -4,7 +4,7 @@ using System.Runtime.InteropServices;
 namespace Metis;
 
 /// <summary>
-/// Low-level bindings to the METIS 5.2.1 graph partitioning library.
+/// Low-level bindings to the METIS graph partitioning library.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -22,8 +22,8 @@ namespace Metis;
 /// read or write outside the buffers or never return: buffer sizes, the CSR structure (neighbours in
 /// range, no self-loops, every edge stored in both directions), vertex weights of at least 0 and edge
 /// weights of at least 1 whose totals fit in <c>idx_t</c>, and, once per process, that the loaded
-/// library is METIS 5.2 with the right <c>idx_t</c>. They then pin the spans and call the
-/// pointer overloads. An empty optional span is passed to METIS as <c>NULL</c>, which selects the
+/// library is the METIS version in this package with the right <c>idx_t</c>. They then pin the spans and
+/// call the pointer overloads. An empty optional span is passed to METIS as <c>NULL</c>, which selects the
 /// METIS default for that input. METIS still checks the option values and reports problems through
 /// <see cref="MetisStatus"/>.
 /// </para>

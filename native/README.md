@@ -20,7 +20,8 @@ functions from `metis.h` are exported, so `[LibraryImport("metis")]` and
 ## Layout
 
 - `external/METIS`, `external/GKlib`: upstream source, pinned as git
-  submodules. METIS reports itself as 5.2.1.
+  submodules. METIS is a development version 44 commits after the 5.2.1 release.
+  It still reports itself as 5.2.1, but numbers its options differently.
 - `patches/`: fixes for METIS bugs, applied by CMake to copies in the build
   directory. The submodules stay as upstream published them.
 - `CMakeLists.txt`: the build. GKlib is built with its own CMake project as a
@@ -99,7 +100,7 @@ reproducibility.
 
 ## Fixes to METIS
 
-METIS 5.2.1 crashes, never returns or gives bad results on some valid inputs. In
+METIS crashes, never returns or gives bad results on some valid inputs. In
 .NET, a crash takes the whole process down. Each file in `patches/` explains one bug and its fix:
 
 | Patch | Without it |
