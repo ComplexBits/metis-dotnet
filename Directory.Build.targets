@@ -9,6 +9,8 @@
     <!-- RIDs the package must contain, and the file names METIS has on each (32-bit and 64-bit integers). -->
     <MetisNativeRuntime Include="win-x64" NativeFile="metis.dll" />
     <MetisNativeRuntime Include="win-x64" NativeFile="metis64.dll" />
+    <MetisNativeRuntime Include="win-arm64" NativeFile="metis.dll" />
+    <MetisNativeRuntime Include="win-arm64" NativeFile="metis64.dll" />
     <MetisNativeRuntime Include="linux-x64" NativeFile="libmetis.so" />
     <MetisNativeRuntime Include="linux-x64" NativeFile="libmetis64.so" />
     <MetisNativeRuntime Include="linux-arm64" NativeFile="libmetis.so" />

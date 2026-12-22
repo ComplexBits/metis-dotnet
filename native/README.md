@@ -8,6 +8,7 @@ platform for the metis-dotnet NuGet package: `metis` with 32-bit integers and
 | RID           | Files                                 | Built on                                  |
 |---------------|---------------------------------------|-------------------------------------------|
 | `win-x64`     | `metis.dll`, `metis64.dll`            | `windows-2022`, MSVC, static CRT          |
+| `win-arm64`   | `metis.dll`, `metis64.dll`            | `windows-11-arm`, MSVC, static CRT        |
 | `linux-x64`   | `libmetis.so`, `libmetis64.so`        | `manylinux_2_28` container (glibc 2.28+)  |
 | `linux-arm64` | `libmetis.so`, `libmetis64.so`        | `manylinux_2_28` container (glibc 2.28+)  |
 | `osx-x64`     | `libmetis.dylib`, `libmetis64.dylib`  | `macos-15-intel`, macOS 11.0+             |
@@ -130,7 +131,7 @@ cmake --install native/build --config Release --component runtime --prefix nativ
 
 ## CI
 
-`.github/workflows/native.yml` builds all five RIDs. It runs on pushes that
+`.github/workflows/native.yml` builds all six RIDs. It runs on pushes that
 touch `native/`, by hand, or from another workflow with `workflow_call`. Each
 job uploads an artifact named `native-<rid>` laid out as
 `runtimes/<rid>/native/<files>` plus `licenses/`, ready to merge into the
