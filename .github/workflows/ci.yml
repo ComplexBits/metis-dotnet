@@ -1,5 +1,5 @@
 # Builds the native METIS libraries, packs the single Metis.Net NuGet package with all of them, and runs
-# the tests against that package on every supported OS and architecture.
+# the tests and the samples with that package on every supported OS and architecture.
 # publish.yml calls this workflow for releases, passing the version from the git tag.
 name: CI
 
@@ -101,15 +101,6 @@ jobs:
       - name: Check the package contents
         run: eng/verify-package.sh artifacts/packages/Metis.Net.${{ steps.version.outputs.version }}.nupkg
 
-      - name: Run the samples with the package (linux-x64)
-        run: |
-          for project in samples/*/*.csproj; do
-            echo "::group::$project"
-            dotnet run --project "$project" --configuration Release \
-              -p:MetisPackageVersion=${{ steps.version.outputs.version }}
-            echo "::endgroup::"
-          done
-
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: nuget-packages
@@ -158,6 +149,16 @@ jobs:
           dotnet test --project tests/Metis.Tests/Metis.Tests.csproj
           --configuration Release
           -p:MetisPackageVersion=${{ needs.pack.outputs.version }}
+
+      - name: Run the samples with the package
+        shell: bash
+        run: |
+          for project in samples/*/*.csproj; do
+            echo "::group::$project"
+            dotnet run --project "$project" --configuration Release \
+              -p:MetisPackageVersion=${{ needs.pack.outputs.version }}
+            echo "::endgroup::"
+          done
 
       # A RID-specific publish copies the native library next to the app, as consumers' apps do.
       - name: Publish and run an app that uses the package (${{ matrix.rid }})
