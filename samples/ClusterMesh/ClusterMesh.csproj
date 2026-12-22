@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The target framework and the reference to Metis.Net come from samples/Directory.Build.props. -->
+
+</Project>
