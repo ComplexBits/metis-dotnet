@@ -54,17 +54,23 @@ foreach (var (from, to, traffic) in calls)
 
 MetisGraph graph = builder.Build();
 
-GraphPartition placement = graph.PartitionRecursive(servers.Length, new PartitionOptions
-{
-    // One target per server and weight: the CPU share and then the memory share of each server.
-    TargetPartWeights = [.. servers.SelectMany(server => new[] { server.Share, server.Share })],
+// METIS first cuts the services into two halves, one for the large server and one for the two small ones.
+// Which half goes where does not change the cost of that first cut, so it is up to chance, but one of the
+// halves is much cheaper to split again. Attempts does not help, because it only repeats each cut on its
+// own. So partition from scratch with several seeds, and keep the placement with the least traffic between
+// servers. Here that one also fits the servers best. With your own data, compare the balance too.
+GraphPartition placement = Enumerable.Range(1, 20)
+    .Select(seed => graph.PartitionRecursive(servers.Length, new PartitionOptions
+    {
+        // One target per server and weight: the CPU share and then the memory share of each server.
+        TargetPartWeights = [.. servers.SelectMany(server => new[] { server.Share, server.Share })],
 
-    // Aim to keep each server within 10% of its CPU and memory shares. With this few services an
-    // exact fit is rarely possible, and METIS may exceed the tolerance.
-    ImbalanceTolerances = [1.10f, 1.10f],
-    Attempts = 20,
-    Seed = 1,
-});
+        // Aim to keep each server within 10% of its CPU and memory shares. With this few services an
+        // exact fit is rarely possible, and METIS may exceed the tolerance.
+        ImbalanceTolerances = [1.10f, 1.10f],
+        Seed = seed,
+    }))
+    .MinBy(candidate => candidate.EdgeCut)!;
 
 int totalCpu = services.Sum(service => service.Cpu);
 int totalMemory = services.Sum(service => service.Memory);

@@ -41,8 +41,9 @@ and run `dotnet add package Metis.Net`.
 
 ## What you get
 
-`BalanceServers` finds a placement that sends 700 of 5790 requests per second between servers. Dealing
-the services out in turn sends 4090.
+`BalanceServers` runs METIS with 20 different seeds and keeps the best placement, which sends 700 of 5790
+requests per second between servers. No placement within 10% of every server's share sends less. About half
+of the seeds give 2030, and dealing the services out in turn sends 4090.
 
 `OrderMatrix` shows that the savings grow with the matrix:
 
