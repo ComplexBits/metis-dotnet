@@ -33,13 +33,16 @@ public sealed class MetisGraphBuilder
     /// Number of weights per vertex (the <c>ncon</c> balancing constraints in METIS). Use 1 unless you
     /// balance several quantities at once.
     /// </param>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="vertexCount"/> is negative, <paramref name="constraintCount"/> is less than 1, or the
+    /// graph would have more vertex weights than a .NET array can hold.
+    /// </exception>
     public MetisGraphBuilder(int vertexCount = 0, int constraintCount = 1)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(vertexCount);
         ArgumentOutOfRangeException.ThrowIfLessThan(constraintCount, 1);
         ConstraintCount = constraintCount;
-        AppendDefaultVertexWeights(vertexCount);
-        VertexCount = vertexCount;
+        EnsureVertexCount(vertexCount);
     }
 
     /// <summary>Number of vertices added so far.</summary>
@@ -53,34 +56,44 @@ public sealed class MetisGraphBuilder
 
     /// <summary>Adds a vertex and returns its index.</summary>
     /// <param name="weight">The vertex weight, used for every constraint. Must not be negative.</param>
+    /// <exception cref="InvalidOperationException">The graph would have more vertex weights than a .NET array can hold.</exception>
     public int AddVertex(long weight = 1)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(weight);
-        for (int c = 0; c < ConstraintCount; c++)
+        if (VertexCount >= MaxVertexCount)
         {
-            _vertexWeights.Add(weight);
+            throw new InvalidOperationException($"A graph with {ConstraintCount} weights per vertex can have at most {MaxVertexCount} vertices.");
         }
 
+        AppendVertices(1, weight);
         _hasVertexWeights |= weight != 1;
-        return VertexCount++;
+        return VertexCount - 1;
     }
 
     /// <summary>Adds a vertex with one weight per constraint and returns its index.</summary>
     /// <param name="weights">Exactly <see cref="ConstraintCount"/> weights. None may be negative.</param>
+    /// <exception cref="InvalidOperationException">The graph would have more vertex weights than a .NET array can hold.</exception>
     public int AddVertex(ReadOnlySpan<long> weights)
     {
+        CheckWeights(weights);
         int vertex = AddVertex();
         SetVertexWeights(vertex, weights);
         return vertex;
     }
 
     /// <summary>Adds vertices until there are at least <paramref name="vertexCount"/>.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The graph would have more vertex weights than a .NET array can hold.</exception>
     public MetisGraphBuilder EnsureVertexCount(int vertexCount)
     {
+        if (vertexCount > MaxVertexCount)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(vertexCount), vertexCount, $"A graph with {ConstraintCount} weights per vertex can have at most {MaxVertexCount} vertices.");
+        }
+
         if (vertexCount > VertexCount)
         {
-            AppendDefaultVertexWeights(vertexCount - VertexCount);
-            VertexCount = vertexCount;
+            AppendVertices(vertexCount - VertexCount, 1);
         }
 
         return this;
@@ -104,14 +117,9 @@ public sealed class MetisGraphBuilder
     public MetisGraphBuilder SetVertexWeights(int vertex, ReadOnlySpan<long> weights)
     {
         CheckVertex(vertex, nameof(vertex));
-        if (weights.Length != ConstraintCount)
-        {
-            throw new ArgumentException($"Expected {ConstraintCount} weights (one per constraint) but got {weights.Length}.", nameof(weights));
-        }
-
+        CheckWeights(weights);
         for (int c = 0; c < weights.Length; c++)
         {
-            ArgumentOutOfRangeException.ThrowIfNegative(weights[c], nameof(weights));
             _vertexWeights[vertex * ConstraintCount + c] = weights[c];
             _hasVertexWeights |= weights[c] != 1;
         }
@@ -230,11 +238,38 @@ public sealed class MetisGraphBuilder
         return new MetisGraph(n, ConstraintCount, xadj, adjncy, vertexWeights, edgeWeights, needs64Bit);
     }
 
-    private void AppendDefaultVertexWeights(int vertices)
+    /// <summary>
+    /// The largest number of vertices whose weights, and whose row offsets (one more than the vertices),
+    /// fit in a .NET array.
+    /// </summary>
+    private int MaxVertexCount => (Array.MaxLength - 1) / ConstraintCount;
+
+    /// <summary>Adds vertices that all have the same weight. The caller checks <see cref="MaxVertexCount"/>.</summary>
+    private void AppendVertices(int count, long weight)
     {
-        for (int i = 0; i < vertices * ConstraintCount; i++)
+        int added = count * ConstraintCount;
+
+        // Reserve the memory first, so that nothing has changed if there is not enough of it.
+        _vertexWeights.EnsureCapacity(_vertexWeights.Count + added);
+        for (int i = 0; i < added; i++)
         {
-            _vertexWeights.Add(1);
+            _vertexWeights.Add(weight);
+        }
+
+        VertexCount += count;
+    }
+
+    /// <summary>Checks all weights of a vertex, so that callers can do it before they change anything.</summary>
+    private void CheckWeights(ReadOnlySpan<long> weights)
+    {
+        if (weights.Length != ConstraintCount)
+        {
+            throw new ArgumentException($"Expected {ConstraintCount} weights (one per constraint) but got {weights.Length}.", nameof(weights));
+        }
+
+        foreach (long weight in weights)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(weight, nameof(weights));
         }
     }
 

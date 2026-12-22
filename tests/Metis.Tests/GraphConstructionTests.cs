@@ -117,6 +117,58 @@ public class GraphConstructionTests
         Assert.Equal([1, 10, 2, 20], graph.VertexWeights.ToArray());
     }
 
+    [Theory]
+    [InlineData(5L, -1L)] // the first weight is fine
+    [InlineData(-1L, 5L)]
+    [InlineData(5L)] // one weight for two constraints
+    [InlineData(5L, 6L, 7L)]
+    public void RejectedVertexIsNotAdded(params long[] weights)
+    {
+        var builder = new MetisGraphBuilder(constraintCount: 2);
+
+        Assert.ThrowsAny<ArgumentException>(() => builder.AddVertex(weights));
+
+        Assert.Equal(0, builder.VertexCount);
+        Assert.Equal(0, builder.AddVertex([1, 2]));
+        Assert.Equal([1, 2], builder.Build().VertexWeights.ToArray());
+    }
+
+    [Fact]
+    public void RejectedVertexWeightsKeepTheOldOnes()
+    {
+        var builder = new MetisGraphBuilder(constraintCount: 2);
+        builder.AddVertex([3, 4]);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => builder.SetVertexWeights(0, [5, -1]));
+
+        Assert.Equal([3, 4], builder.Build().VertexWeights.ToArray());
+    }
+
+    [Theory]
+    [InlineData(1 << 30, 4)] // vertices x constraints is 2^32, which is 0 in 32 bits
+    [InlineData(1 << 30, 2)] // 2^31, which is negative in 32 bits
+    [InlineData(int.MaxValue, 1)] // longer than a .NET array can be
+    public void MoreVertexWeightsThanAnArrayHoldsAreRejected(int vertexCount, int constraintCount)
+    {
+        var constructor = Assert.Throws<ArgumentOutOfRangeException>(() => new MetisGraphBuilder(vertexCount, constraintCount));
+        Assert.Equal("vertexCount", constructor.ParamName);
+
+        var builder = new MetisGraphBuilder(1, constraintCount);
+        var ensure = Assert.Throws<ArgumentOutOfRangeException>(() => builder.EnsureVertexCount(vertexCount));
+        Assert.Equal("vertexCount", ensure.ParamName);
+        Assert.Equal(1, builder.VertexCount);
+    }
+
+    [Fact]
+    public void VertexWithMoreWeightsThanAnArrayHoldsIsRejected()
+    {
+        var builder = new MetisGraphBuilder(constraintCount: int.MaxValue);
+
+        Assert.Throws<InvalidOperationException>(() => builder.AddVertex());
+
+        Assert.Equal(0, builder.VertexCount);
+    }
+
     [Fact]
     public void BuilderCanBeReusedAfterBuild()
     {
