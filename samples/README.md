@@ -1,12 +1,13 @@
 # Samples
 
-Four small console apps, one for each common use of METIS. Each is a single `Program.cs`.
+Small console apps, each for one use of METIS. Each is a single `Program.cs`.
 
 | Sample | What it shows |
 | --- | --- |
 | [PartitionGrid](PartitionGrid/Program.cs) | Start here. Splits a grid into equal parts with `PartitionRecursive` and `PartitionKway`, and prints both next to a simple split. |
 | [BalanceServers](BalanceServers/Program.cs) | Places services on servers of different sizes. Balances CPU and memory at the same time, and keeps services that talk a lot together. |
 | [PartitionMesh](PartitionMesh/Program.cs) | Splits a triangle mesh for parallel computing. Builds the graph from the triangles, keeps every part in one piece, and draws the result as an SVG image. |
+| [ClusterMesh](ClusterMesh/Program.cs) | Prepares a mesh so that near parts can be drawn finely and far parts coarsely, with no gaps in between, like Nanite in Unreal Engine 5. Splits the triangles into clusters and the clusters into groups. |
 | [OrderMatrix](OrderMatrix/Program.cs) | Reorders sparse matrices with `ComputeOrdering`, and counts how much smaller their Cholesky factors get. |
 
 ## Run a sample
@@ -55,3 +56,27 @@ the services out in turn sends 4090.
 `PartitionMesh` draws this plate with a hole, split into 6 parts of about 450 triangles each:
 
 <img src="PartitionMesh/mesh.svg" width="400" alt="A square plate with a round hole, made of small triangles and split into 6 coloured parts around the hole">
+
+`ClusterMesh` makes a rock of 20480 triangles coarser level by level, until one cluster of 78 triangles is
+left. Every patch of colour is a cluster of at most 128 triangles:
+
+<img src="ClusterMesh/clusters.svg" width="800" alt="The same rock four times, covered in coloured patches of small triangles: with 20480, 5102 and 1272 triangles, and with small triangles on the left that get larger to the right">
+
+METIS and the sample's own code do different things here:
+
+| Step | Done by |
+| --- | --- |
+| Split the triangles into clusters with short borders | METIS |
+| Gather about 8 neighbouring clusters into each group, again with short borders | METIS |
+| Halve the triangles of each group, without changing its outer border | `Simplify` in the sample |
+| Choose which clusters to draw for a camera | `Choose` in the sample |
+
+The levels fit together because the outer border of a group is the same before and after it is simplified,
+and because `Choose` always switches a whole group at once. Short borders matter, because whatever is on a
+border cannot be simplified until the next level, where the groups are different. The sample checks its
+mixed mesh, and fails if a triangle side has no neighbour.
+
+This is a small version of the idea in the
+[Nanite talk from SIGGRAPH 2021](https://advances.realtimerendering.com/s2021/Karis_Nanite_SIGGRAPH_Advances_2021_final.pdf).
+It keeps only positions, without normals or textures, and needs a mesh whose neighbouring triangles share
+their points. It does not include a renderer.
