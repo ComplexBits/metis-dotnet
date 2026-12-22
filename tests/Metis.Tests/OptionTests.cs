@@ -36,7 +36,7 @@ public class OptionTests
         (MetisOption.OnDisk, 1),
         (MetisOption.DbgLvl, (int)MetisDebugLevel.None),
 
-        // METIS 5.2.1 has these slots, but its graph functions never read them.
+        // METIS has these slots, but its graph functions never read them.
         (MetisOption.PType, (int)MetisPartitionType.Rb),
         (MetisOption.PType, (int)MetisPartitionType.Kway),
         (MetisOption.TwoHop, 0),
@@ -193,7 +193,6 @@ public class OptionTests
             new() { Iterations = 0 },
             new() { Attempts = 0 },
             new() { Coarsening = (MetisCoarsening)2 },
-            new() { InitialPartitioning = MetisInitialPartitioning.Edge },
             new() { TargetPartWeights = [0.5f, 0.4f] },
             new() { TargetPartWeights = [1f, 0f] },
             new() { ImbalanceTolerances = [0.9f] },
@@ -204,6 +203,9 @@ public class OptionTests
             Assert.Equal(MetisStatus.ErrorInput, Assert.Throws<MetisException>(() => s_graph.PartitionKway(2, options)).Status);
             Assert.Equal(MetisStatus.ErrorInput, Assert.Throws<MetisException>(() => s_graph.PartitionRecursive(2, options)).Status);
         }
+
+        var recursiveOnly = new PartitionOptions { InitialPartitioning = MetisInitialPartitioning.Edge };
+        Assert.Equal(MetisStatus.ErrorInput, Assert.Throws<MetisException>(() => s_graph.PartitionRecursive(2, recursiveOnly)).Status);
     }
 
     [Fact]

@@ -36,7 +36,6 @@ internal static class MetisCalls
             Set(opts, MetisOption.MinConn, options.MinimizeConnectivity);
             Set(opts, MetisOption.CType, (int?)options.Coarsening);
             Set(opts, MetisOption.IPType, (int?)options.InitialPartitioning);
-            Set(opts, MetisOption.RType, (int?)options.Refinement);
             tpwgts = options.TargetPartWeights is { } targets ? [.. targets] : null;
             ubvec = options.ImbalanceTolerances is { } tolerances ? [.. tolerances] : null;
         }
@@ -154,7 +153,14 @@ internal static class MetisCalls
             return;
         }
 
-        if (!kway)
+        if (kway)
+        {
+            if (options.InitialPartitioning is not null)
+            {
+                throw new ArgumentException("InitialPartitioning is supported by PartitionRecursive only.", nameof(options));
+            }
+        }
+        else
         {
             if (options.Objective is PartitionObjective.CommunicationVolume)
             {
@@ -175,6 +181,21 @@ internal static class MetisCalls
         if (options.ImbalanceTolerances is { } tolerances && tolerances.Count != ncon)
         {
             throw new ArgumentException($"ImbalanceTolerances needs {ncon} entries (one per constraint) but has {tolerances.Count}.", nameof(options));
+        }
+
+        // METIS accepts NaN and then puts every vertex in one part.
+        RequireFinite(options.TargetPartWeights, nameof(options.TargetPartWeights));
+        RequireFinite(options.ImbalanceTolerances, nameof(options.ImbalanceTolerances));
+
+        static void RequireFinite(IReadOnlyList<float>? values, string property)
+        {
+            for (int i = 0; i < (values?.Count ?? 0); i++)
+            {
+                if (!float.IsFinite(values![i]))
+                {
+                    throw new ArgumentException($"{property} must be finite numbers, but entry {i} is {values[i]}.", nameof(options));
+                }
+            }
         }
     }
 

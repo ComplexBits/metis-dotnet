@@ -69,7 +69,10 @@ public sealed class MetisGraph
     /// </summary>
     public ReadOnlySpan<long> EdgeWeights => _adjwgt;
 
-    /// <summary>The neighbours of a vertex, in ascending order.</summary>
+    /// <summary>
+    /// The neighbours of a vertex. They are in ascending order, except in a graph from <c>FromCsr</c>, which
+    /// keeps the order of the arrays it was given.
+    /// </summary>
     public ReadOnlySpan<int> GetNeighbors(int vertex)
     {
         CheckVertex(vertex);
@@ -210,7 +213,10 @@ public sealed class MetisGraph
     /// partitioning (<c>METIS_PartGraphKway</c>).
     /// </summary>
     /// <param name="partCount">Number of parts. Must be at least 1.</param>
-    /// <param name="options">Optional settings. <see langword="null"/> uses the METIS defaults.</param>
+    /// <param name="options">
+    /// Optional settings. <see langword="null"/> uses the METIS defaults. K-way partitioning does not
+    /// support <see cref="PartitionOptions.InitialPartitioning"/>.
+    /// </param>
     /// <exception cref="MetisException">METIS reported an error.</exception>
     public GraphPartition PartitionKway(int partCount, PartitionOptions? options = null) =>
         MetisCalls.Partition(this, partCount, options, kway: true);

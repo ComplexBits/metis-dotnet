@@ -261,6 +261,40 @@ public class PartitionTests
         Assert.Equal(0, partition.EdgeCut);
     }
 
+    [Theory]
+    [InlineData(MetisInitialPartitioning.Grow)]
+    [InlineData(MetisInitialPartitioning.Random)]
+    [InlineData(MetisInitialPartitioning.MetisRb)]
+    public void KwayRejectsInitialPartitioning(MetisInitialPartitioning algorithm)
+    {
+        var graph = TestGraphs.Ring(8);
+        var options = new PartitionOptions { InitialPartitioning = algorithm };
+
+        var exception = Assert.Throws<ArgumentException>(() => graph.PartitionKway(2, options));
+
+        Assert.Contains("PartitionRecursive only", exception.Message);
+    }
+
+    [Theory]
+    [InlineData(float.NaN)]
+    [InlineData(float.PositiveInfinity)]
+    [InlineData(float.NegativeInfinity)]
+    public void OptionsThatAreNotFiniteNumbersAreRejected(float value)
+    {
+        var graph = TestGraphs.Ring(8);
+        PartitionOptions[] rejected =
+        [
+            new() { TargetPartWeights = [0.5f, value] },
+            new() { ImbalanceTolerances = [value] },
+        ];
+
+        foreach (var options in rejected)
+        {
+            Assert.Contains("finite", Assert.Throws<ArgumentException>(() => graph.PartitionKway(2, options)).Message);
+            Assert.Contains("finite", Assert.Throws<ArgumentException>(() => graph.PartitionRecursive(2, options)).Message);
+        }
+    }
+
     [Fact]
     public void InvalidOptionsAreRejected()
     {

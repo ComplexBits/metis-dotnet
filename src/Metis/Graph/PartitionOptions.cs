@@ -54,11 +54,12 @@ public sealed record PartitionOptions
     /// <summary>Coarsening scheme (METIS <c>ctype</c>).</summary>
     public MetisCoarsening? Coarsening { get; init; }
 
-    /// <summary>Initial partitioning algorithm (METIS <c>iptype</c>).</summary>
+    /// <summary>
+    /// Initial partitioning algorithm (METIS <c>iptype</c>): <see cref="MetisInitialPartitioning.Grow"/> or
+    /// <see cref="MetisInitialPartitioning.Random"/>. Recursive bisection only, because k-way partitioning
+    /// always uses its own algorithm.
+    /// </summary>
     public MetisInitialPartitioning? InitialPartitioning { get; init; }
-
-    /// <summary>Refinement algorithm (METIS <c>rtype</c>).</summary>
-    public MetisRefinement? Refinement { get; init; }
 
     /// <summary>
     /// Target weight fraction of each part for each constraint (METIS <c>tpwgts</c>), laid out as
