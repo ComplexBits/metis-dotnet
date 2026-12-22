@@ -27,7 +27,7 @@
 
   <!-- Version. Release builds pass -p:Version=X.Y.Z from the git tag (see .github/workflows/publish.yml). -->
   <PropertyGroup>
-    <VersionPrefix>0.1.0</VersionPrefix>
+    <VersionPrefix>0.1.1</VersionPrefix>
   </PropertyGroup>
 
   <!-- NuGet package metadata. -->
