@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The target framework and the reference to Metis.Net come from samples/Directory.Build.props. -->
+
+  <ItemGroup>
+    <None Update="budapest.osm.gz" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>
