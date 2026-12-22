@@ -1,0 +1,14 @@
+budapest.osm.gz and roads.svg contain information from OpenStreetMap.
+
+© OpenStreetMap contributors
+https://www.openstreetmap.org/copyright
+
+budapest.osm.gz is a database made available under the Open Database License (ODbL) 1.0. The Apache License
+of this repository does not cover it. The full text of the ODbL is at
+https://opendatacommons.org/licenses/odbl/1-0/
+
+Source:  the Budapest extract from https://download.bbbike.org/osm/bbbike/Budapest/, with OpenStreetMap
+         data of 2026-12-19.
+Changes: only the public roads that touch the area between 47.455 and 47.55 north and between 19.00 and
+         19.13 east were kept, with only their highway, access and motor_vehicle tags. The positions were
+         rounded to 6 decimals.
