@@ -12,6 +12,8 @@
 #      NUGET_USER holding your nuget.org user name (not the e-mail address).
 #   To require an approval before each release, create a GitHub environment, add
 #   "environment: <name>" to the publish job, and put the same name in the nuget.org policy.
+# The actions in all workflows are pinned to commits, because this job can publish and create releases,
+# and a tag can be moved to other code.
 # No API key secret is needed: NuGet/login exchanges the job's GitHub OIDC token for a key that
 # lasts an hour.
 name: Publish
@@ -38,19 +40,19 @@ jobs:
       contents: write # create the GitHub release
       id-token: write # trusted publishing to nuget.org
     steps:
-      - uses: actions/setup-dotnet@v5
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
         with:
           dotnet-version: 10.0.x
 
       - name: Download the package
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: nuget-packages
           path: artifacts/packages
 
       - name: Log in to nuget.org
         id: nuget-login
-        uses: NuGet/login@v1
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
         with:
           user: ${{ vars.NUGET_USER }}
 
