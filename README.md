@@ -2,9 +2,16 @@
 
 .NET bindings for [METIS](https://github.com/KarypisLab/METIS), the serial graph partitioning and
 fill-reducing matrix ordering library from the Karypis Lab. One NuGet package carries the managed
-assembly and native METIS 5.2.1 builds for every supported platform, so there is nothing else to install.
-The builds include [fixes](https://github.com/ComplexBits/metis-dotnet/tree/main/native#fixes-to-metis) for
-inputs that crash or hang METIS 5.2.1.
+assembly and native METIS builds for every supported platform, so there is nothing else to install.
+
+This is an unofficial project. It is not affiliated with or endorsed by the Karypis Lab or the University
+of Minnesota.
+
+The native builds use a development version of METIS that is newer than the 5.2.1 release (commit
+[f86e4e1](https://github.com/KarypisLab/METIS/commit/f86e4e1cd6f891a22676845f6f38a278b028919c), which still
+calls itself 5.2.1). They include
+[fixes](https://github.com/ComplexBits/metis-dotnet/tree/main/native#fixes-to-metis) for inputs that crash
+or hang METIS.
 
 | Platform | RIDs |
 | --- | --- |
@@ -70,7 +77,8 @@ var csr = MetisGraph.FromCsr(xadj, adjncy);
 ```
 
 `PartitionKway` uses multilevel k-way partitioning and `PartitionRecursive` uses multilevel
-recursive bisection. METIS recommends recursive bisection for small part counts (8 or fewer).
+recursive bisection. K-way partitioning can also minimize communication volume and keep parts contiguous.
+By default it aims for parts within 3% of the average weight, and recursive bisection within 0.1%.
 `PartitionOptions` sets the objective, imbalance tolerance (`UFactor`), seed, target part weights,
 contiguity and the other METIS options; anything left unset keeps the METIS default.
 
@@ -107,8 +115,9 @@ sparse matrix.
 `METIS_SetDefaultOptions` for code that already works with METIS arrays, in two forms. The pointer
 overloads match `metis.h` exactly and check nothing. The span overloads first check buffer sizes, the
 CSR structure (no self-loops, every edge stored in both directions), the weights, and that the loaded
-native library is a METIS 5.2 build with the right `idx_t`, like the ones this package ships, because
-METIS itself would corrupt memory or hang on such input. Both return a `MetisStatus`; the high-level API
+native library is the METIS version this package ships, with the right `idx_t`, because METIS itself would
+corrupt memory or hang on such input. The 5.2.1 release does not work, because it numbers the options
+differently. Both return a `MetisStatus`; the high-level API
 above turns errors into `MetisException`.
 
 ### 64-bit integers
@@ -140,9 +149,9 @@ For a larger graph, put the data in native memory and call the `long*` overloads
 ## Licenses
 
 The managed code in this repository is licensed under the Apache License, Version 2.0 (see
-[LICENSE](LICENSE)), like METIS and GKlib, from which the package's native libraries are built, so the
+[LICENSE](https://github.com/ComplexBits/metis-dotnet/blob/main/LICENSE)), like METIS and GKlib, from which the package's native libraries are built, so the
 package license is `Apache-2.0`. GKlib's sort header `gk_mksort.h` is derived from the GNU C Library's
-qsort, and upstream GKlib marks it LGPL-2.1-or-later. [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt),
+qsort, and upstream GKlib marks it LGPL-2.1-or-later. [THIRD-PARTY-NOTICES.txt](https://github.com/ComplexBits/metis-dotnet/blob/main/THIRD-PARTY-NOTICES.txt),
 which is also included in the package, has the upstream notices and license texts.
 
 ## Building and testing
@@ -155,12 +164,13 @@ dotnet test --project tests/Metis.Tests
 ```
 
 CI builds the native libraries, packs one package with all of them, and runs the tests against that
-package on every supported platform. To test a package locally:
+package on every supported platform. To test a package locally, with the native libraries of your machine
+only:
 
 ```shell
-dotnet pack src/Metis -c Release -o artifacts/packages -p:Version=0.1.0-local.1
+dotnet pack src/Metis -c Release -o artifacts/packages -p:Version=0.1.0-local.1 -p:AllowMissingNativeRuntimes=true
 dotnet test --project tests/Metis.Tests -c Release -p:MetisPackageVersion=0.1.0-local.1
 ```
 
 Pushing a tag such as `v1.2.3` runs the same build and tests and publishes `Metis.Net` 1.2.3 to
-nuget.org (see [.github/workflows/publish.yml](.github/workflows/publish.yml)).
+nuget.org (see [.github/workflows/publish.yml](https://github.com/ComplexBits/metis-dotnet/blob/main/.github/workflows/publish.yml)).

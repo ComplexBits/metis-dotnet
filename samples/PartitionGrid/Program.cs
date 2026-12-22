@@ -35,7 +35,7 @@ Print("Slices of the vertex list", slices, graph.ComputeEdgeCut(slices));
 // Try 10 partitions and keep the best. The seed makes the result the same on every run.
 var options = new PartitionOptions { Attempts = 10, Seed = 1 };
 
-// Recursive bisection splits the graph in two, then splits the halves. METIS recommends it for up to 8 parts.
+// Recursive bisection splits the graph in two, then splits the halves. It keeps the parts almost equal.
 GraphPartition recursive = graph.PartitionRecursive(PartCount, options);
 Print("PartitionRecursive", recursive.Parts, recursive.EdgeCut);
 
