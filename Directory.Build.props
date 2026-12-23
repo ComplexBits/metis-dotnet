@@ -27,7 +27,21 @@
 
   <!-- Version. Release builds pass -p:Version=X.Y.Z from the git tag (see .github/workflows/publish.yml). -->
   <PropertyGroup>
-    <VersionPrefix>0.1.1</VersionPrefix>
+    <VersionPrefix>0.1.2</VersionPrefix>
+  </PropertyGroup>
+
+  <!--
+    What changed in this version for users of the package. Rewrite it with every new version.
+    nuget.org shows it as plain text, and publish.yml puts it at the top of the GitHub release.
+  -->
+  <PropertyGroup Condition="'$(IsMetisPackageProject)' == 'true'">
+    <PackageReleaseNotes>
+The same seed now gives the same result on every platform. Because of this, results change on Windows, and on arm64 also on Linux and macOS: a seed can give another partition or ordering there than in 0.1.1, and so can a call without a seed. Results on x64 Linux and macOS stay the same.
+
+- Partitioning a large MetisGraph is faster, by 9% to 23% in tests with a million vertices.
+- On Windows, METIS now picks random vertices from the whole graph. Before, it never picked one above number 32767.
+- MetisGraphBuilder.Build throws an InvalidOperationException when several threads added edges at the same time and damaged the graph. Before, it could return a graph that makes METIS corrupt memory. Several threads still must not share a builder.
+    </PackageReleaseNotes>
   </PropertyGroup>
 
   <!-- NuGet package metadata. -->
