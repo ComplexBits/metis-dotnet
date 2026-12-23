@@ -2,31 +2,21 @@
 # package supports: metis with 32-bit and metis64 with 64-bit integers, each one
 # shared library with METIS and GKlib in it.
 #
-# Each job uploads an artifact named native-<rid> laid out as
+# Each job uploads an artifact named native-<rid> (native-osx for both macOS
+# RIDs) laid out as
 #   runtimes/<rid>/native/<metis.dll | libmetis.so | libmetis.dylib>
 #   runtimes/<rid>/native/<metis64.dll | libmetis64.so | libmetis64.dylib>
 #   licenses/<upstream license texts>
 # so other workflows can call this one and download native-* into the package.
 #
-# The osx-arm64 libraries are built on an Intel machine, which cannot run them.
-# That job uploads its tests as tests-osx-arm64, and the test job in ci.yml runs
-# them on an arm64 machine.
+# The osx job runs on an Intel machine, which cannot run the osx-arm64
+# libraries. It uploads its tests as tests-osx-arm64, and the test job in ci.yml
+# runs them on an arm64 machine.
 name: native
 
+# ci.yml calls this workflow on every push to main and every pull request, so it
+# has no triggers of its own for those.
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'native/**'
-      - '.gitmodules'
-      - '.github/workflows/native.yml'
-  # On pull requests the paths filter looks at the whole PR diff, so a rebase
-  # or force-push that only changes other files still gets checked.
-  pull_request:
-    paths:
-      - 'native/**'
-      - '.gitmodules'
-      - '.github/workflows/native.yml'
   workflow_dispatch:
   workflow_call:
 
@@ -67,20 +57,14 @@ jobs:
             os: ubuntu-24.04-arm
             container: quay.io/pypa/manylinux_2_28_aarch64
             files: libmetis.so libmetis64.so
-          - rid: osx-x64
+          # Both macOS RIDs, built as universal binaries and split afterwards. GitHub
+          # often has no free Mac, above all no arm64 one, and fails a job that gets
+          # none within 15 minutes. So this takes one Mac instead of two, and an Intel
+          # one, which has the same compiler.
+          - rid: osx
             os: macos-15-intel
             files: libmetis.dylib libmetis64.dylib
-            cmake-args: -DCMAKE_OSX_ARCHITECTURES=x86_64 -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
-            machine: x86_64
-          # GitHub often has no free arm64 Mac and fails a job that gets none within
-          # 15 minutes. Intel Macs are rarely short and have the same compiler, so
-          # only the tests, not the package, have to wait for an arm64 one.
-          - rid: osx-arm64
-            os: macos-15-intel
-            files: libmetis.dylib libmetis64.dylib
-            cmake-args: -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
-            machine: arm64
-            test-in-ci: true
+            cmake-args: '"-DCMAKE_OSX_ARCHITECTURES=x86_64;arm64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0'
 
     steps:
       - name: Install git and CMake in the manylinux container
@@ -108,7 +92,6 @@ jobs:
         run: cmake --build build --config Release --parallel
 
       - name: Test
-        if: ${{ !matrix.test-in-ci }}
         run: ctest --test-dir build -C Release --output-on-failure --parallel 4
 
       # THIRD-PARTY-NOTICES.txt relies on GKlib's LGPL getopt and regex code
@@ -122,7 +105,9 @@ jobs:
               test -s "$map"
               found="$(grep -Ew "$pattern" "$map" || true)"
             else
-              symbols="$(nm "build/bin/$file")"
+              all_archs=""
+              if [ "$RUNNER_OS" = macOS ]; then all_archs="-arch all"; fi
+              symbols="$(nm $all_archs "build/bin/$file")"
               found="$(grep -E " [tTdDbB] _?($pattern)\$" <<<"$symbols" || true)"
             fi
             if [ -n "$found" ]; then
@@ -133,24 +118,39 @@ jobs:
             echo "No getopt or regex code in $file."
           done
 
-      - name: Stage runtimes/${{ matrix.rid }}/native
+      - name: Stage runtimes/<rid>/native
         run: |
-          dest="staging/runtimes/${{ matrix.rid }}/native"
-          cmake --install build --config Release --component runtime --prefix "$dest" --strip
+          mkdir staging
           cp -R native/licenses staging/licenses
+          if [ "$RUNNER_OS" = macOS ]; then
+            cmake --install build --config Release --component runtime --prefix universal --strip
+            for target in osx-x64:x86_64 osx-arm64:arm64; do
+              dest="staging/runtimes/${target%:*}/native"
+              mkdir -p "$dest"
+              for file in ${{ matrix.files }}; do
+                lipo "universal/$file" -thin "${target#*:}" -output "$dest/$file"
+              done
+            done
+          else
+            dest="staging/runtimes/${{ matrix.rid }}/native"
+            cmake --install build --config Release --component runtime --prefix "$dest" --strip
+          fi
           ls -lR staging
           # The package expects exactly these native files per RID.
-          for file in ${{ matrix.files }}; do test -f "$dest/$file"; done
-          test "$(ls -A "$dest" | wc -l)" -eq "$(wc -w <<<"${{ matrix.files }}")"
+          for dest in staging/runtimes/*/native; do
+            for file in ${{ matrix.files }}; do test -f "$dest/$file"; done
+            test "$(ls -A "$dest" | wc -l)" -eq "$(wc -w <<<"${{ matrix.files }}")"
+          done
 
       - name: Test the staged libraries
-        if: ${{ !matrix.test-in-ci }}
         run: |
-          for file in ${{ matrix.files }}; do
-            name="${file#lib}"
+          for lib in staging/runtimes/*/native/*; do
+            case "$lib" in */osx-arm64/*) continue ;; esac # ci.yml tests these.
+            name="$(basename "$lib")"
+            name="${name#lib}"
             name="${name%.*}_smoke"
             smoke="$(find build/bin -type f \( -name "$name" -o -name "$name.exe" \) | head -n 1)"
-            "$smoke" "staging/runtimes/${{ matrix.rid }}/native/$file"
+            "$smoke" "$lib"
           done
 
       - name: Check platform requirements
@@ -160,8 +160,8 @@ jobs:
             arch="${{ matrix.machine }}"
             dumpbin="$("$vswhere" -latest -products '*' -find "VC/Tools/MSVC/**/bin/Host$arch/$arch/dumpbin.exe" | head -n 1 | tr -d '\r')"
           fi
-          for file in ${{ matrix.files }}; do
-            lib="staging/runtimes/${{ matrix.rid }}/native/$file"
+          for lib in staging/runtimes/*/native/*; do
+            file="${lib#staging/runtimes/}"
             echo "== $file"
             case "$RUNNER_OS" in
               Linux)
@@ -172,11 +172,7 @@ jobs:
                   echo "::error::$file needs glibc $glibc, newer than 2.28"; exit 1
                 fi ;;
               macOS)
-                archs="$(lipo -archs "$lib")"
-                echo "Architectures: $archs"
-                if [ "$archs" != "${{ matrix.machine }}" ]; then
-                  echo "::error::$file is built for $archs, not ${{ matrix.machine }}"; exit 1
-                fi
+                lipo -archs "$lib"
                 otool -l "$lib" | grep -A4 LC_BUILD_VERSION
                 otool -L "$lib" ;;
               Windows)
@@ -200,13 +196,13 @@ jobs:
       # An archive, because artifacts do not keep files executable. The tests find
       # each other by absolute path, so ci.yml unpacks it in the same place.
       - name: Archive the tests for ci.yml
-        if: matrix.test-in-ci
-        run: find build -name CTestTestfile.cmake -print0 | xargs -0 tar -czf tests.tar.gz build/bin staging/runtimes
+        if: matrix.rid == 'osx'
+        run: find build -name CTestTestfile.cmake -print0 | xargs -0 tar -czf tests.tar.gz build/bin staging/runtimes/osx-arm64
 
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
-        if: matrix.test-in-ci
+        if: matrix.rid == 'osx'
         with:
-          name: tests-${{ matrix.rid }}
+          name: tests-osx-arm64
           path: tests.tar.gz
           if-no-files-found: error
 

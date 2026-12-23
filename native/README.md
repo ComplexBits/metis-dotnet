@@ -131,17 +131,19 @@ cmake --install native/build --config Release --component runtime --prefix nativ
 
 ## CI
 
-`.github/workflows/native.yml` builds all six RIDs. It runs on pushes that
-touch `native/`, by hand, or from another workflow with `workflow_call`. Each
-job uploads an artifact named `native-<rid>` laid out as
+`.github/workflows/native.yml` builds all six RIDs. `ci.yml` calls it on every
+push to `main` and every pull request, and it can be started by hand. Each job
+uploads an artifact named `native-<rid>` laid out as
 `runtimes/<rid>/native/<files>` plus `licenses/`, ready to merge into the
 package. A separate job runs the tests with AddressSanitizer and
 UndefinedBehaviorSanitizer, and uploads nothing.
 
-GitHub often has no free arm64 Mac, so the `osx-arm64` libraries are built on an
-Intel one, which cannot run them. That job uploads its tests as
-`tests-osx-arm64`, and the `Test (osx-arm64)` job in `ci.yml` runs them, along
-with the .NET tests, on an arm64 Mac. A release still waits for that job.
+GitHub often has no free Mac, above all no arm64 one. So a single job on an
+Intel Mac builds both macOS RIDs as universal binaries, splits them and uploads
+them as `native-osx`. An Intel Mac cannot run arm64 code, so the job also
+uploads its tests as `tests-osx-arm64`, and the `Test (osx-arm64)` job in
+`ci.yml` runs them, along with the .NET tests, on an arm64 Mac. A release still
+waits for that job.
 
 ## Updating METIS or GKlib
 
