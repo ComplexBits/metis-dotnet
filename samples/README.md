@@ -11,6 +11,7 @@ image. The images are [below](#what-you-get).
 | [ClusterMesh](ClusterMesh/Program.cs) | Prepares a mesh so that near parts can be drawn finely and far parts coarsely, with no gaps in between, like Nanite in Unreal Engine 5. Splits the triangles into clusters and the clusters into groups. |
 | [OrderMatrix](OrderMatrix/Program.cs) | Reorders sparse matrices with `ComputeOrdering`, and counts how much smaller their Cholesky factors get. |
 | [PartitionRoads](PartitionRoads/Program.cs) | Splits the real road network of Budapest, from OpenStreetMap, into cells for a route planner. Reads the OSM file, builds the graph, and draws the cells as a map. |
+| [PartitionWorld](PartitionWorld/Program.cs) | Splits the world into regions with about a billion people each. Shows how to use `long` when an `int` is too small for the total weight. |
 
 ## Run a sample
 
@@ -153,3 +154,29 @@ dotnet run --project samples/PartitionRoads -- Wien.osm.gz wien.svg
 The map data is © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), under the
 [Open Database License](https://opendatacommons.org/licenses/odbl/1-0/) and not the license of this
 repository. [budapest.osm.LICENSE.txt](PartitionRoads/budapest.osm.LICENSE.txt) says where it comes from.
+
+### PartitionWorld
+
+Splits the world into 8 regions with about a billion people each. Every degree of longitude and latitude is
+a vertex, and its weight is the number of people who live there. METIS looks for short borders, and borders at
+sea or where nobody lives cost almost nothing:
+
+<img src="PartitionWorld/world.svg" width="800" alt="A world map in 8 colours, one for each region. North and South America together are one region, and most of India is another. Below the map, a bar shows the regions side by side, 8,031,924,024 people in total. A mark in the third region shows where an int ends, at 2,147,483,647.">
+
+No vertex weighs more than 39 million, but all together weigh 8 billion, and an `int` ends at 2.1 billion. So
+this graph needs the 64-bit version of METIS, which is also in the package. There are two ways to use it:
+
+- `MetisGraph` picks the version itself. Give `long` weights to `MetisGraphBuilder` or `MetisGraph.FromCsr`.
+- `MetisNative` runs the 64-bit version when its arrays are `long`. The sample calls it with both types:
+
+```text
+MetisNative with int arrays:  The vwgt total is 8031924024, which does not fit in a 32-bit idx_t. (Parameter 'vwgt')
+MetisNative with long arrays: Ok, the same regions
+```
+
+This graph has large weights, but only 64800 vertices. A graph with more than about a billion edges does
+not fit in .NET arrays at all. [64-bit integers](../README.md#64-bit-integers) says what to do then.
+
+The population data is from [Kontur](https://data.humdata.org/dataset/kontur-population-dataset-22km), under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) and not the license of this repository.
+[population.LICENSE.txt](PartitionWorld/population.LICENSE.txt) says how it was changed.

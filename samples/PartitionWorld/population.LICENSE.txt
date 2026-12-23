@@ -1,0 +1,15 @@
+population.csv and world.svg contain data from Kontur Population.
+
+Kontur Population: Global Population Density for 22km H3 Hexagons, by Kontur, version of 2023-11-01
+https://data.humdata.org/dataset/kontur-population-dataset-22km
+
+The data is available under the Creative Commons Attribution 4.0 International license (CC BY 4.0). The Apache
+License of this repository does not cover it. The full text of CC BY 4.0 is at
+https://creativecommons.org/licenses/by/4.0/legalcode
+
+Kontur made it from data of GHSL, Facebook, Microsoft Buildings, Copernicus Global Land Service Land Cover,
+Land Information New Zealand and OpenStreetMap.
+
+Source:  https://geodata-eu-central-1-kontur-public.s3.amazonaws.com/kontur_datasets/kontur_population_20231101_r4.gpkg.gz
+Changes: the hexagons were added up to cells of one degree of longitude and latitude. Every hexagon counts for
+         the cell that its centre is in. Cells without people were left out.
