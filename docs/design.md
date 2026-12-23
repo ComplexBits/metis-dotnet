@@ -14,6 +14,10 @@ Why the library is built the way it is. The [README](../README.md) explains how 
   makes it corrupt memory or never return, which takes the whole process down. The span overloads
   therefore check sizes, the CSR structure and the weights, and throw. METIS checks the option values
   itself and reports problems through `MetisStatus`.
+- **`MetisGraph` is checked once, when it is created.** `FromCsr` checks its copies of the arrays, and the
+  builder only produces valid ones. A `MetisGraph` cannot change after that, so partitioning and ordering
+  check only sizes. On graphs with a million vertices, checking everything on every call took 10% to 25%
+  of the time.
 - **The native library is checked once per process.** Other METIS versions number their options
   differently: 5.1.0, which Ubuntu ships, and also the 5.2.1 release, although the development version
   in the package still calls itself 5.2.1. If such a copy is found first, the span overloads throw instead

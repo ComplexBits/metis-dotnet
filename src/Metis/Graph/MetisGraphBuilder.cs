@@ -8,7 +8,7 @@ namespace Metis;
 /// Each undirected edge is added once, in either direction. Adding the same edge again with the same
 /// weight has no effect, so an adjacency list that names each edge from both ends is fine. Adding it
 /// again with a different weight makes <see cref="Build"/> throw. Self-loops are rejected, because
-/// METIS does not accept them.
+/// METIS does not accept them. A builder must not be used by several threads at the same time.
 /// </remarks>
 /// <example>
 /// <code>
@@ -150,8 +150,8 @@ public sealed class MetisGraphBuilder
 
     /// <summary>Builds the graph. The builder can keep being used afterwards.</summary>
     /// <exception cref="InvalidOperationException">
-    /// An edge was added twice with different weights, or the vertex or edge weights add up to more
-    /// than METIS's 64-bit <c>idx_t</c> can hold.
+    /// An edge was added twice with different weights, the vertex or edge weights add up to more
+    /// than METIS's 64-bit <c>idx_t</c> can hold, or several threads used the builder at the same time.
     /// </exception>
     public MetisGraph Build()
     {
@@ -200,6 +200,13 @@ public sealed class MetisGraphBuilder
             int newRowStart = write;
             for (int p = rowStart; p < rowEnd; p++)
             {
+                // AddEdge rejects these, but threads that share a builder can leave gaps in its lists. METIS
+                // would corrupt memory on such a graph, and nothing checks it after this point.
+                if (adjncy[p] == u || adjwgt[p] < 1)
+                {
+                    throw new InvalidOperationException("The list of edges is damaged, probably because several threads used the builder at the same time.");
+                }
+
                 if (write > newRowStart && adjncy[write - 1] == adjncy[p])
                 {
                     if (adjwgt[write - 1] != adjwgt[p])

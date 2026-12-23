@@ -181,6 +181,87 @@ public class GraphConstructionTests
         Assert.Equal(2, second.EdgeCount);
     }
 
+    /// <summary>
+    /// <see cref="MetisGraph"/> does not check its arrays again before it passes them to METIS, so the
+    /// builder must never produce a graph that <c>FromCsr</c> would reject.
+    /// </summary>
+    [Fact]
+    public void BuiltGraphsAreValidCsrGraphs()
+    {
+        for (int seed = 0; seed < 200; seed++)
+        {
+            var random = new Random(seed);
+            int n = random.Next(1, 40);
+            var builder = new MetisGraphBuilder(n, constraintCount: random.Next(1, 4));
+            for (int v = 0; v < n && seed % 3 == 0; v++)
+            {
+                builder.SetVertexWeight(v, random.Next(3));
+            }
+
+            // Sparse to dense, with isolated vertices and with edges repeated in either direction.
+            for (int e = random.Next(4 * n); e > 0; e--)
+            {
+                int u = random.Next(n), v = random.Next(n);
+                if (u != v)
+                {
+                    builder.AddEdge(u, v, seed % 2 == 0 ? 1 : 1 + (u + v) % 5);
+                }
+            }
+
+            AssertValid(builder.Build());
+        }
+    }
+
+    /// <summary>
+    /// A builder is not meant for several threads. If they share one anyway, the lists of edges can end up with
+    /// gaps, and METIS would corrupt memory on a graph with a self-loop or an edge of weight 0.
+    /// </summary>
+    [Fact]
+    public void BuilderSharedByThreadsNeverBuildsAnInvalidGraph()
+    {
+        const int VertexCount = 2000;
+        for (int round = 0; round < 300; round++)
+        {
+            var builder = new MetisGraphBuilder(VertexCount);
+            using var start = new Barrier(2);
+            void AddEdges()
+            {
+                start.SignalAndWait();
+                try
+                {
+                    for (int v = 0; v < VertexCount; v++)
+                    {
+                        builder.AddEdge(v, (v + 1) % VertexCount, 2);
+                    }
+                }
+                catch (Exception)
+                {
+                    // A list can also notice the misuse itself.
+                }
+            }
+
+            var other = new Thread(AddEdges);
+            other.Start();
+            AddEdges();
+            other.Join();
+
+            MetisGraph graph;
+            try
+            {
+                graph = builder.Build();
+            }
+            catch (Exception)
+            {
+                continue;
+            }
+
+            AssertValid(graph);
+        }
+    }
+
+    private static void AssertValid(MetisGraph graph) =>
+        Assert.Null(Record.Exception(() => MetisGraph.FromCsr(graph.Xadj, graph.Adjacency, graph.VertexWeights, graph.EdgeWeights, graph.ConstraintCount)));
+
     [Fact]
     public void EmptyAndEdgelessGraphsAreAllowed()
     {

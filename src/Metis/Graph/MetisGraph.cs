@@ -197,15 +197,13 @@ public sealed class MetisGraph
         int constraintCount = 1)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(constraintCount, 1);
-        CsrValidation.Validate(xadj, adjacency, vertexWeights, edgeWeights, constraintCount, out bool needs64Bit);
-        return new MetisGraph(
-            xadj.Length - 1,
-            constraintCount,
-            xadj.ToArray(),
-            adjacency.ToArray(),
-            vertexWeights.IsEmpty ? null : vertexWeights.ToArray(),
-            edgeWeights.IsEmpty ? null : edgeWeights.ToArray(),
-            needs64Bit);
+
+        // Check the copies, not the caller's arrays, which another thread could still change.
+        int[] ownXadj = xadj.ToArray(), ownAdjacency = adjacency.ToArray();
+        long[]? ownVertexWeights = vertexWeights.IsEmpty ? null : vertexWeights.ToArray();
+        long[]? ownEdgeWeights = edgeWeights.IsEmpty ? null : edgeWeights.ToArray();
+        CsrValidation.Validate(ownXadj, ownAdjacency, ownVertexWeights, ownEdgeWeights, constraintCount, out bool needs64Bit);
+        return new MetisGraph(ownXadj.Length - 1, constraintCount, ownXadj, ownAdjacency, ownVertexWeights, ownEdgeWeights, needs64Bit);
     }
 
     /// <summary>
