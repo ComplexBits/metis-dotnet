@@ -80,7 +80,8 @@ var csr = MetisGraph.FromCsr(xadj, adjncy);
 recursive bisection. K-way partitioning can also minimize communication volume and keep parts contiguous.
 By default it aims for parts within 3% of the average weight, and recursive bisection within 0.1%.
 `PartitionOptions` sets the objective, imbalance tolerance (`UFactor`), seed, target part weights,
-contiguity and the other METIS options; anything left unset keeps the METIS default.
+contiguity and the other METIS options; anything left unset keeps the METIS default. The same seed
+gives the same result on every platform.
 
 ```csharp
 var partition = graph.PartitionKway(8, new PartitionOptions

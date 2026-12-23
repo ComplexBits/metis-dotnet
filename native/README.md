@@ -34,9 +34,11 @@ functions from `metis.h` are exported, so `[LibraryImport("metis")]` and
 - `test/smoke.c`: partitions and orders a small grid graph, checks the
   `idx_t` and `real_t` widths, and checks that only `METIS_*` is exported.
 - `test/options.c`: runs METIS with every combination of its on/off and enum
-  options on small random graphs, and with the inputs that crashed unpatched
-  METIS, and checks the results. In `metis64`, half of the cases have weights
-  that do not fit in 32 bits.
+  options on small random graphs, on a graph with more than 32768 vertices, and
+  with the inputs that crashed unpatched METIS, and checks the results. In
+  `metis64`, half of the cases have weights that do not fit in 32 bits. It also
+  compares all results with recorded fingerprints, so it fails if a platform
+  gives other results than the rest.
 - `licenses/`: copies of the upstream license files, shipped in the package.
   CI checks that they match the pinned submodules.
 
@@ -94,10 +96,33 @@ still unwind to the METIS function and come back as error codes. Seeded calls
 are reproducible on any thread, and the process's signal handlers and `rand()`
 sequence are never touched. The upstream files that use the shim are not edited.
 
-The shim's generator is splitmix64, so seeded partitions are reproducible
-within this package but do not match other METIS builds bit for bit. The smoke
-test checks the signal handlers, the `rand()` sequence and seed
+The smoke test checks the signal handlers, the `rand()` sequence and seed
 reproducibility.
+
+## Same results on every platform
+
+The same call with the same seed gives the same result on all six RIDs. Two
+things made results differ before:
+
+- **Random numbers.** The C library's `rand()` differs per platform, and on
+  Windows it only returns 15 bits. The shim's generator is splitmix64 and always
+  returns 31 bits. That is also why results do not match other METIS builds.
+- **Fused multiply-add.** On arm64, GCC and Clang turn `a*b+c` into one
+  instruction that rounds once instead of twice. METIS compares such numbers to
+  balance parts, so it made other choices than on x64. `CMakeLists.txt` turns
+  this off with `-ffp-contract=off`. MSVC does not do it by default since Visual
+  Studio 2022.
+
+`metis_options` checks this on every platform in CI. Two rare differences remain,
+because C leaves them to the platform:
+
+- With a very loose imbalance tolerance, a weight limit can be too large for
+  `idx_t`: the total weight times the tolerance (1.03 for a `UFACTOR` of 30) is
+  over 2^31 in `metis` or 2^63 in `metis64`. `MetisGraph` uses `metis64` for
+  totals over 2^31 / 3, so there it takes a tolerance of more than 2.
+- K-way partitioning calls the C library's `pow()` once per constraint, and its
+  last digit may differ. METIS rounds the result to `float`, which hides that
+  except in about one of 25 million combinations of `UFACTOR` and part count.
 
 ## Fixes to METIS
 
@@ -153,6 +178,10 @@ git -C native/external/METIS checkout <commit>
 # same for native/external/GKlib, then refresh native/licenses/ if CI says
 # the license files changed
 ```
+
+A new version usually gives other results, so the fingerprints in
+`test/options.c` have to be recorded again. The failing tests print the new
+ones, which must be the same on every platform.
 
 If a patch no longer applies, check whether upstream fixed the bug and delete
 or redo the patch. `metis_regressions`, `metis_options_*` and the same tests for

@@ -21,6 +21,9 @@
  * no seed is given), so results are meant to be reproducible. With the C
  * library's generator, concurrent calls on other threads consume the same
  * sequence (and contend on its lock on glibc), so seeded results are not.
+ * The C library's generator also differs per platform, and on Windows RAND_MAX
+ * is only 32767, so METIS would never pick a random vertex above that number.
+ * The generator here gives the same 31-bit numbers everywhere.
  *
  * Errors still unwind to the METIS API function that trapped them, seeded
  * calls are reproducible on any thread, and the process's signal handlers and
@@ -42,7 +45,8 @@ typedef void (*metisnet_sighandler_t)(int);
 
 metisnet_sighandler_t metisnet_signal(int sig, metisnet_sighandler_t handler);
 int metisnet_raise(int sig);
-int metisnet_rand(void);
+#define METISNET_RAND_MAX 0x7fffffff
+int metisnet_rand(void); /* in [0, METISNET_RAND_MAX] on every platform */
 void metisnet_srand(unsigned int seed);
 
 #ifndef METISNET_GKLIB_SHIM_IMPL
@@ -50,6 +54,9 @@ void metisnet_srand(unsigned int seed);
 #define raise  metisnet_raise
 #define rand   metisnet_rand
 #define srand  metisnet_srand
+/* GKlib's RandomInRange() scales rand() by RAND_MAX. */
+#undef RAND_MAX
+#define RAND_MAX METISNET_RAND_MAX
 #endif
 
 #endif

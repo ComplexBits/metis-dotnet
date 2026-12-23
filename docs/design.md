@@ -54,3 +54,7 @@ Why the library is built the way it is. The [README](../README.md) explains how 
 - **METIS may not touch process-wide state.** GKlib replaces signal handlers and shares `rand()`
   between threads, which breaks .NET's own handlers and makes seeded results depend on other threads.
   The build redirects both to thread-local versions.
+- **The same seed gives the same result on every platform.** The build uses its own random number
+  generator and turns off fused multiply-add, which only arm64 builds would use. The native tests compare
+  their results with recorded fingerprints on every platform. [native/README.md](../native/README.md)
+  lists the rare exceptions.

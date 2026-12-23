@@ -1,7 +1,7 @@
 /*
  * Stress test for METIS option combinations.
  *
- * Usage: metis_options regressions
+ * Usage: metis_options <regressions | large>
  *        metis_options <kway | recursive | nodend> <first round> <last round> [-v]
  *
  * One round runs every combination of the on/off and enum options once. Each
@@ -10,6 +10,11 @@
  * platform. Results are checked by rule: parts in range, the reported cut or
  * volume equal to a recount, orderings that are permutations. With 64-bit idx_t,
  * half of the cases have weights that do not fit in 32 bits.
+ *
+ * "large" runs METIS a few times on a graph with more than 32768 vertices.
+ *
+ * The same seed has to give the same result on every platform, so every run
+ * also compares a fingerprint of all its results with the one in recorded[].
  *
  * A METIS bug usually shows as a crash or a hang, so ctest runs this with a
  * timeout, and CI also runs it with AddressSanitizer. Pass -v to print every
@@ -34,7 +39,9 @@ static void seed_case(int number) {
   weight_unit = 1;
 }
 
-/* A number in [low, high] (xorshift64). */
+/* A number in [low, high] (xorshift64). C does not say which of two calls in one
+ * expression or argument list comes first, and compilers differ, so where the
+ * order matters, give each call its own statement. */
 static int pick(int low, int high) {
   rng ^= rng << 13;
   rng ^= rng >> 7;
@@ -48,7 +55,10 @@ static int one_in(int n) { return pick(1, n) == 1; }
  * case add up to less than 2^22 units. */
 static void pick_weight_unit(void) {
 #if IDXTYPEWIDTH == 64
-  if (one_in(2)) weight_unit = ((idx_t)1 << pick(20, 40)) + pick(0, 1 << 20);
+  if (one_in(2)) {
+    weight_unit = (idx_t)1 << pick(20, 40);
+    weight_unit += pick(0, 1 << 20);
+  }
 #endif
 }
 
@@ -62,6 +72,24 @@ static void *allocate(size_t count, size_t size) {
 }
 
 #define NEW(type, count) ((type *)allocate((size_t)(count), sizeof(type)))
+
+/* FNV-1a over everything METIS returned, one number at a time. */
+static uint64_t fingerprint = UINT64_C(0xCBF29CE484222325);
+
+static void record(const idx_t *values, int count) {
+  int i;
+  for (i = 0; i < count; i++)
+    fingerprint = (fingerprint ^ (uint64_t)values[i]) * UINT64_C(0x100000001B3);
+}
+
+/* Records what a call returned: always the return code, and the result if there is one. */
+static void record_result(int rc, idx_t objval, const idx_t *result, int count) {
+  idx_t code = rc;
+  record(&code, 1);
+  if (rc != METIS_OK) return;
+  record(&objval, 1);
+  record(result, count);
+}
 
 /*----------------------------------------------------------------------------
  * Graphs
@@ -144,7 +172,8 @@ static graph random_graph(int max_vertices) {
 
   switch (pick(0, 7)) {
   case 0:
-    return grid(pick(1, 4) * max_vertices / 80 + 1, pick(2, 20));
+    n = pick(1, 4) * max_vertices / 80 + 1;
+    return grid(n, pick(2, 20));
   case 1:
     return star(pick(2, max_vertices));
   default:
@@ -199,12 +228,15 @@ enum { WEIGHTS_NONE, WEIGHTS_EVEN, WEIGHTS_UNEVEN, WEIGHT_KINDS };
 /* Uneven weights are mostly zeros and ones with a few very heavy vertices. */
 static idx_t *vertex_weights(int count, int kind) {
   idx_t *w;
-  int i, light = pick(0, 1);
+  int i, v, light = pick(0, 1);
   if (kind == WEIGHTS_NONE) return NULL;
   w = NEW(idx_t, count);
   for (i = 0; i < count; i++) w[i] = weight_unit * (kind == WEIGHTS_EVEN ? pick(1, 100) : light);
   if (kind == WEIGHTS_UNEVEN)
-    for (i = pick(0, 3); i > 0; i--) w[pick(0, count - 1)] = weight_unit * pick(1, 1000000);
+    for (i = pick(0, 3); i > 0; i--) {
+      v = pick(0, count - 1);
+      w[v] = weight_unit * pick(1, 1000000);
+    }
   return w;
 }
 
@@ -377,6 +409,7 @@ static int partition_case(int kway, int number, int verbose) {
       &nvtxs, &ncon, g.xadj, g.adjncy, vwgt, vsize, adjwgt, &nparts, tpwgts, ubvec, options,
       &objval, part);
 
+  record_result(rc, objval, part, g.n);
   if (rc == METIS_OK)
     check_partition(&g, vsize, adjwgt, nparts, volume, objval, part);
   else if (rc != METIS_ERROR)
@@ -421,6 +454,7 @@ static int ordering_case(int number, int verbose) {
 
   describe("nodend", number, &g, 1, 0, weights, options, verbose);
   rc = METIS_NodeND(&nvtxs, g.xadj, g.adjncy, vwgt, options, perm, iperm);
+  record_result(rc, 0, perm, g.n);
   if (rc == METIS_OK)
     check_ordering(g.n, perm, iperm);
   else
@@ -451,6 +485,7 @@ static void order_grid(const char *name, idx_t light, idx_t heavy, idx_t ufactor
   options[METIS_OPTION_UFACTOR] = ufactor;
   options[METIS_OPTION_CCORDER] = ccorder;
   rc = METIS_NodeND(&nvtxs, g.xadj, g.adjncy, vwgt, options, perm, iperm);
+  record_result(rc, 0, perm, g.n);
   if (rc == METIS_OK)
     check_ordering(g.n, perm, iperm);
   else
@@ -471,6 +506,7 @@ static void contiguous_star(idx_t nparts, int volume) {
   options[METIS_OPTION_OBJTYPE] = volume ? METIS_OBJTYPE_VOL : METIS_OBJTYPE_CUT;
   rc = METIS_PartGraphKway(&nvtxs, &ncon, g.xadj, g.adjncy, NULL, NULL, NULL, &nparts, NULL, NULL,
                            options, &objval, part);
+  record_result(rc, objval, part, g.n);
   if (rc == METIS_OK)
     check_partition(&g, NULL, NULL, nparts, volume, objval, part);
   else
@@ -495,6 +531,7 @@ static void balanced_heavy_grid(idx_t nparts) {
   METIS_SetDefaultOptions(options);
   rc = METIS_PartGraphRecursive(&nvtxs, &ncon, g.xadj, g.adjncy, vwgt, NULL, NULL, &nparts, NULL,
                                 NULL, options, &objval, part);
+  record_result(rc, objval, part, g.n);
   if (rc == METIS_OK) {
     check_partition(&g, NULL, NULL, nparts, 0, objval, part);
     for (i = 0; i < 400; i++) weights[part[i]] += vwgt[i];
@@ -527,22 +564,157 @@ static void run_regressions(void) {
 #endif
 }
 
+/*----------------------------------------------------------------------------
+ * A graph with more vertices than a 15-bit random number can reach
+ *--------------------------------------------------------------------------*/
+
+#define LARGE_ROWS 200
+#define LARGE_COLUMNS 250
+
+/* The matrix that the other graphs are built from would be too big here. */
+static graph large_grid(void) {
+  graph g = {"large grid", LARGE_ROWS * LARGE_COLUMNS, NULL, NULL, NULL, 1};
+  int r, c;
+  idx_t m = 0;
+  g.xadj = NEW(idx_t, g.n + 1);
+  g.adjncy = NEW(idx_t, 4 * g.n);
+  for (r = 0; r < LARGE_ROWS; r++)
+    for (c = 0; c < LARGE_COLUMNS; c++) {
+      int v = r * LARGE_COLUMNS + c;
+      if (r > 0) g.adjncy[m++] = v - LARGE_COLUMNS;
+      if (c > 0) g.adjncy[m++] = v - 1;
+      if (c + 1 < LARGE_COLUMNS) g.adjncy[m++] = v + 1;
+      if (r + 1 < LARGE_ROWS) g.adjncy[m++] = v + LARGE_COLUMNS;
+      g.xadj[v + 1] = m;
+    }
+  return g;
+}
+
+static void partition_large(int kway, idx_t ncon, idx_t nparts, int volume) {
+  graph g = large_grid();
+  idx_t options[METIS_NOPTIONS], nvtxs = g.n, objval = 0;
+  idx_t *vwgt, *adjwgt, *part = NEW(idx_t, g.n);
+  int rc;
+
+  snprintf(current, sizeof(current), "%s, %d vertices, ncon %d, nparts %d, volume %d",
+           kway ? "kway" : "recursive", g.n, (int)ncon, (int)nparts, volume);
+  printf("%s\n", current);
+  fflush(stdout);
+  seed_case((int)nparts);
+  vwgt = vertex_weights(g.n * (int)ncon, WEIGHTS_EVEN);
+  adjwgt = edge_weights(&g);
+  METIS_SetDefaultOptions(options);
+  options[METIS_OPTION_SEED] = nparts;
+  if (volume) options[METIS_OPTION_OBJTYPE] = METIS_OBJTYPE_VOL;
+  rc = (kway ? METIS_PartGraphKway : METIS_PartGraphRecursive)(
+      &nvtxs, &ncon, g.xadj, g.adjncy, vwgt, NULL, adjwgt, &nparts, NULL, NULL, options, &objval,
+      part);
+  record_result(rc, objval, part, g.n);
+  if (rc == METIS_OK)
+    check_partition(&g, NULL, adjwgt, nparts, volume, objval, part);
+  else
+    fail("unexpected return code", rc, METIS_OK);
+  free(vwgt);
+  free(adjwgt);
+  free(part);
+  free_graph(&g);
+}
+
+static void order_large(void) {
+  graph g = large_grid();
+  idx_t options[METIS_NOPTIONS], nvtxs = g.n, *perm = NEW(idx_t, g.n), *iperm = NEW(idx_t, g.n);
+  int rc;
+
+  snprintf(current, sizeof(current), "nodend, %d vertices", g.n);
+  printf("%s\n", current);
+  fflush(stdout);
+  METIS_SetDefaultOptions(options);
+  options[METIS_OPTION_SEED] = 1;
+  rc = METIS_NodeND(&nvtxs, g.xadj, g.adjncy, NULL, options, perm, iperm);
+  record_result(rc, 0, perm, g.n);
+  if (rc == METIS_OK)
+    check_ordering(g.n, perm, iperm);
+  else
+    fail("unexpected return code", rc, METIS_OK);
+  free(perm);
+  free(iperm);
+  free_graph(&g);
+}
+
+static void run_large(void) {
+  partition_large(1, 1, 7, 0);
+  partition_large(1, 1, 64, 1);
+  partition_large(1, 3, 24, 0);
+  partition_large(0, 1, 13, 0);
+  partition_large(0, 2, 5, 0);
+  order_large();
+}
+
+/*----------------------------------------------------------------------------
+ * Fingerprints
+ *--------------------------------------------------------------------------*/
+
+/* The runs of ctest (native/CMakeLists.txt). A run that is not listed here only
+ * prints its fingerprint. If METIS, a patch, an option default or a case above
+ * changed, replace the lines with the ones that the failing tests print, which
+ * have to be the same on every platform. If nothing like that changed, this
+ * platform or compiler makes METIS compute something else than the others. */
+static const struct {
+  int idx_width;
+  const char *mode;
+  int first, last;
+  uint64_t fingerprint;
+} recorded[] = {
+    {32, "kway", 1, 1, UINT64_C(0x18F9531A10E9EB12)},
+    {32, "kway", 2, 2, UINT64_C(0xF6C6C1EC50ECAE7F)},
+    {32, "kway", 3, 3, UINT64_C(0x131A40E17A2A0254)},
+    {32, "kway", 4, 4, UINT64_C(0xB48919CEBAC68840)},
+    {32, "large", 0, 0, UINT64_C(0x63A8856A7430D9B4)},
+    {32, "nodend", 1, 4, UINT64_C(0x263364D2521B1D7B)},
+    {32, "recursive", 1, 32, UINT64_C(0xB790244D9B71D509)},
+    {32, "regressions", 0, 0, UINT64_C(0xA20986DD987C5747)},
+    {64, "kway", 1, 1, UINT64_C(0x6F34268317517EB0)},
+    {64, "kway", 2, 2, UINT64_C(0x224A1B64487C9DA0)},
+    {64, "kway", 3, 3, UINT64_C(0xCE8F9AA14C73D6AC)},
+    {64, "kway", 4, 4, UINT64_C(0x2E4167574BF90A3A)},
+    {64, "large", 0, 0, UINT64_C(0x63A8856A7430D9B4)},
+    {64, "nodend", 1, 4, UINT64_C(0x8D0845B4BBFEFF39)},
+    {64, "recursive", 1, 32, UINT64_C(0xD9591A992F72B627)},
+    {64, "regressions", 0, 0, UINT64_C(0xB17E2EA80527D48A)},
+};
+
+static void check_fingerprint(const char *mode, int first, int last) {
+  size_t i;
+  printf("fingerprint: {%d, \"%s\", %d, %d, UINT64_C(0x%016llX)},\n", IDXTYPEWIDTH, mode, first,
+         last, (unsigned long long)fingerprint);
+  for (i = 0; i < sizeof(recorded) / sizeof(recorded[0]); i++)
+    if (recorded[i].idx_width == IDXTYPEWIDTH && strcmp(recorded[i].mode, mode) == 0 &&
+        recorded[i].first == first && recorded[i].last == last &&
+        recorded[i].fingerprint != fingerprint) {
+      fprintf(stderr, "FAIL %s: these are not the recorded results (see recorded[] in %s)\n", mode,
+              __FILE__);
+      failures++;
+    }
+}
+
 int main(int argc, char **argv) {
   const char *mode = argc > 1 ? argv[1] : "";
   int verbose = argc > 2 && strcmp(argv[argc - 1], "-v") == 0;
-  int first, last, size, count, number, solved = 0;
+  int first = 0, last = 0, size, count, number, solved = 0;
 
   if (strcmp(mode, "regressions") == 0) {
     run_regressions();
+  } else if (strcmp(mode, "large") == 0) {
+    run_large();
   } else if (argc > 3 && (strcmp(mode, "kway") == 0 || strcmp(mode, "recursive") == 0 ||
                           strcmp(mode, "nodend") == 0)) {
     int kway = mode[0] == 'k', ordering = mode[0] == 'n';
     size = kway ? KWAY_COMBINATIONS : ordering ? NODEND_COMBINATIONS : RECURSIVE_COMBINATIONS;
-    first = (atoi(argv[2]) - 1) * size;
-    last = atoi(argv[3]) * size;
-    for (number = first; number < last; number++)
+    first = atoi(argv[2]);
+    last = atoi(argv[3]);
+    for (number = (first - 1) * size; number < last * size; number++)
       solved += ordering ? ordering_case(number, verbose) : partition_case(kway, number, verbose);
-    count = last - first;
+    count = (last - first + 1) * size;
     printf("%s: %d cases, %d solved, %d refused by METIS\n", mode, count, solved, count - solved);
     /* METIS may refuse to make more parts than fit, but not most of the time. */
     if (count <= 0 || solved < count / 2) {
@@ -550,10 +722,11 @@ int main(int argc, char **argv) {
       failures++;
     }
   } else {
-    fprintf(stderr, "usage: metis_options regressions\n"
+    fprintf(stderr, "usage: metis_options <regressions | large>\n"
                     "       metis_options <kway | recursive | nodend> <first round> <last round> [-v]\n");
     return 2;
   }
+  check_fingerprint(mode, first, last);
 
   if (failures) {
     fprintf(stderr, "%d check(s) failed\n", failures);
