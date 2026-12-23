@@ -307,6 +307,18 @@ public class PartitionTests
         Assert.Throws<ArgumentException>(() => graph.PartitionRecursive(2, new PartitionOptions { Contiguous = true }));
     }
 
+    [Theory]
+    [MemberData(nameof(Methods))]
+    public void SizesThatOverflowInsideMetisAreRejected(bool kway)
+    {
+        // METIS allocates vertices x constraints and parts x constraints entries, and counts them in 32 bits.
+        var manyConstraints = MetisGraph.FromCsr(TestGraphs.ManualXadj, TestGraphs.ManualAdjncy, constraintCount: int.MaxValue);
+        var twoConstraints = MetisGraph.FromCsr(TestGraphs.ManualXadj, TestGraphs.ManualAdjncy, constraintCount: 2);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => Partition(manyConstraints, 2, kway));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Partition(twoConstraints, int.MaxValue, kway));
+    }
+
     [Fact]
     public void MetisErrorsBecomeMetisExceptions()
     {

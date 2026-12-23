@@ -5,17 +5,19 @@ using System.Runtime.InteropServices;
 
 namespace Metis;
 
-// The checks that the span overloads make before they call METIS, for both integer widths.
+// The checks that the span overloads make before they call METIS, for both integer widths. MetisGraph sets
+// graphIsValid, because its arrays were checked or built correctly when it was created. That skips the
+// checks that read whole arrays, which are slow on large graphs, and keeps the ones on sizes.
 public static unsafe partial class MetisNative
 {
     /// <summary>Checks everything that is passed to a partitioning function. Returns the number of vertices.</summary>
     private static int ValidatePartitioning<T>(
         ReadOnlySpan<T> xadj, ReadOnlySpan<T> adjncy, int nparts, ReadOnlySpan<T> part, int ncon,
         ReadOnlySpan<T> vwgt, ReadOnlySpan<T> vsize, ReadOnlySpan<T> adjwgt,
-        ReadOnlySpan<float> tpwgts, ReadOnlySpan<float> ubvec, ReadOnlySpan<T> options)
+        ReadOnlySpan<float> tpwgts, ReadOnlySpan<float> ubvec, ReadOnlySpan<T> options, bool graphIsValid)
         where T : unmanaged, IBinaryInteger<T>, IMinMaxValue<T>
     {
-        int nvtxs = ValidateGraph(xadj, adjncy, options);
+        int nvtxs = graphIsValid ? xadj.Length - 1 : ValidateGraph(xadj, adjncy, options);
         int nedges = Position(xadj[nvtxs], NumberingBase(options));
         ArgumentOutOfRangeException.ThrowIfLessThan(nparts, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(ncon, 1);
@@ -35,9 +37,13 @@ public static unsafe partial class MetisNative
         RequireOptionalLength(adjwgt, nedges, nameof(adjwgt));
         RequireOptionalLength(tpwgts, (long)nparts * ncon, nameof(tpwgts));
         RequireOptionalLength(ubvec, ncon, nameof(ubvec));
-        ValidateWeights(vwgt, nvtxs, ncon, minimum: 0, nameof(vwgt));
-        ValidateWeights(vsize, nvtxs, 1, minimum: 0, nameof(vsize));
-        ValidateWeights(adjwgt, nedges, 1, minimum: 1, nameof(adjwgt));
+        if (!graphIsValid)
+        {
+            ValidateWeights(vwgt, nvtxs, ncon, minimum: 0, nameof(vwgt));
+            ValidateWeights(vsize, nvtxs, 1, minimum: 0, nameof(vsize));
+            ValidateWeights(adjwgt, nedges, 1, minimum: 1, nameof(adjwgt));
+        }
+
         if (!options.IsEmpty && options[(int)MetisOption.ObjType] == T.CreateTruncating((int)MetisObjective.Vol))
         {
             ValidateVolumeWeights(xadj, adjncy, vsize, nvtxs, NumberingBase(options));
@@ -49,14 +55,18 @@ public static unsafe partial class MetisNative
     /// <summary>Checks everything that is passed to an ordering function. Returns the number of vertices.</summary>
     private static int ValidateOrdering<T>(
         ReadOnlySpan<T> xadj, ReadOnlySpan<T> adjncy, ReadOnlySpan<T> perm, ReadOnlySpan<T> iperm,
-        ReadOnlySpan<T> vwgt, ReadOnlySpan<T> options)
+        ReadOnlySpan<T> vwgt, ReadOnlySpan<T> options, bool graphIsValid)
         where T : unmanaged, IBinaryInteger<T>, IMinMaxValue<T>
     {
-        int nvtxs = ValidateGraph(xadj, adjncy, options);
+        int nvtxs = graphIsValid ? xadj.Length - 1 : ValidateGraph(xadj, adjncy, options);
         RequireLength(perm, nvtxs, nameof(perm));
         RequireLength(iperm, nvtxs, nameof(iperm));
         RequireOptionalLength(vwgt, nvtxs, nameof(vwgt));
-        ValidateWeights(vwgt, nvtxs, 1, minimum: 0, nameof(vwgt));
+        if (!graphIsValid)
+        {
+            ValidateWeights(vwgt, nvtxs, 1, minimum: 0, nameof(vwgt));
+        }
+
         return nvtxs;
     }
 
@@ -253,19 +263,27 @@ public static unsafe partial class MetisNative
     private static void ValidateVolumeWeights<T>(ReadOnlySpan<T> xadj, ReadOnlySpan<T> adjncy, ReadOnlySpan<T> vsize, int nvtxs, int numbering)
         where T : unmanaged, IBinaryInteger<T>, IMinMaxValue<T>
     {
-        Int128 limit = Int128.CreateTruncating(T.MaxValue);
         Int128 total = 0;
-        for (int u = 0; u < nvtxs; u++)
+        if (vsize.IsEmpty)
         {
-            Int128 sizeU = vsize.IsEmpty ? 1 : Int128.CreateTruncating(vsize[u]);
-            for (int j = Position(xadj[u], numbering); j < Position(xadj[u + 1], numbering); j++)
+            // Every vertex has size 1, so every edge weighs 3.
+            total = 3 * (Int128)Position(xadj[nvtxs], numbering);
+        }
+        else
+        {
+            for (int u = 0; u < nvtxs; u++)
             {
-                total += 1 + sizeU + (vsize.IsEmpty ? 1 : Int128.CreateTruncating(vsize[Position(adjncy[j], numbering)]));
-                if (total > limit)
+                Int128 sizeU = Int128.CreateTruncating(vsize[u]);
+                for (int j = Position(xadj[u], numbering); j < Position(xadj[u + 1], numbering); j++)
                 {
-                    throw new ArgumentException($"With the Vol objective METIS weighs each edge as 1 + vsize[u] + vsize[v], and the total of those weights does not fit in a {8 * sizeof(T)}-bit idx_t.", "vsize");
+                    total += 1 + sizeU + Int128.CreateTruncating(vsize[Position(adjncy[j], numbering)]);
                 }
             }
+        }
+
+        if (total > Int128.CreateTruncating(T.MaxValue))
+        {
+            throw new ArgumentException($"With the Vol objective METIS weighs each edge as 1 + vsize[u] + vsize[v], and the total of those weights does not fit in a {8 * sizeof(T)}-bit idx_t.", "vsize");
         }
     }
 

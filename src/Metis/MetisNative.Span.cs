@@ -44,7 +44,7 @@ public static unsafe partial class MetisNative
         int ncon = 1, ReadOnlySpan<int> vwgt = default, ReadOnlySpan<int> vsize = default,
         ReadOnlySpan<int> adjwgt = default, ReadOnlySpan<float> tpwgts = default,
         ReadOnlySpan<float> ubvec = default, ReadOnlySpan<int> options = default)
-        => PartGraph(kway: true, xadj, adjncy, nparts, part, out objval, ncon, vwgt, vsize, adjwgt, tpwgts, ubvec, options);
+        => PartGraph(kway: true, xadj, adjncy, nparts, part, out objval, ncon, vwgt, vsize, adjwgt, tpwgts, ubvec, options, graphIsValid: false);
 
     /// <summary>
     /// Partitions a graph into <paramref name="nparts"/> parts with multilevel recursive bisection
@@ -85,7 +85,7 @@ public static unsafe partial class MetisNative
         int ncon = 1, ReadOnlySpan<int> vwgt = default, ReadOnlySpan<int> vsize = default,
         ReadOnlySpan<int> adjwgt = default, ReadOnlySpan<float> tpwgts = default,
         ReadOnlySpan<float> ubvec = default, ReadOnlySpan<int> options = default)
-        => PartGraph(kway: false, xadj, adjncy, nparts, part, out objval, ncon, vwgt, vsize, adjwgt, tpwgts, ubvec, options);
+        => PartGraph(kway: false, xadj, adjncy, nparts, part, out objval, ncon, vwgt, vsize, adjwgt, tpwgts, ubvec, options, graphIsValid: false);
 
     /// <summary>
     /// Computes a fill-reducing ordering with multilevel nested dissection (<c>METIS_NodeND</c>),
@@ -113,20 +113,7 @@ public static unsafe partial class MetisNative
     public static MetisStatus NodeND(
         Span<int> xadj, Span<int> adjncy, Span<int> perm, Span<int> iperm,
         ReadOnlySpan<int> vwgt = default, ReadOnlySpan<int> options = default)
-    {
-        int nvtxs = ValidateOrdering<int>(xadj, adjncy, perm, iperm, vwgt, options);
-        if (nvtxs == 0)
-        {
-            // METIS divides by zero on an empty graph, which kills the process; there is nothing to order.
-            return MetisStatus.Ok;
-        }
-
-        EnsureCompatibleLibrary();
-        fixed (int* pXadj = xadj, pAdjncy = adjncy, pVwgt = vwgt, pOptions = options, pPerm = perm, pIperm = iperm)
-        {
-            return NodeND(&nvtxs, pXadj, pAdjncy, pVwgt, pOptions, pPerm, pIperm);
-        }
-    }
+        => NodeND(xadj, adjncy, perm, iperm, vwgt, options, graphIsValid: false);
 
     /// <summary>
     /// Fills an options array with the METIS defaults, which are all -1 (<c>METIS_SetDefaultOptions</c>).
@@ -147,12 +134,16 @@ public static unsafe partial class MetisNative
         }
     }
 
-    private static MetisStatus PartGraph(
+    /// <summary>
+    /// Checks the arguments and partitions a graph. <paramref name="graphIsValid"/> skips the checks that
+    /// read <paramref name="xadj"/>, <paramref name="adjncy"/> and the weights, for a caller that has made them.
+    /// </summary>
+    internal static MetisStatus PartGraph(
         bool kway, Span<int> xadj, Span<int> adjncy, int nparts, Span<int> part, out int objval,
         int ncon, ReadOnlySpan<int> vwgt, ReadOnlySpan<int> vsize, ReadOnlySpan<int> adjwgt,
-        ReadOnlySpan<float> tpwgts, ReadOnlySpan<float> ubvec, ReadOnlySpan<int> options)
+        ReadOnlySpan<float> tpwgts, ReadOnlySpan<float> ubvec, ReadOnlySpan<int> options, bool graphIsValid)
     {
-        int nvtxs = ValidatePartitioning<int>(xadj, adjncy, nparts, part, ncon, vwgt, vsize, adjwgt, tpwgts, ubvec, options);
+        int nvtxs = ValidatePartitioning<int>(xadj, adjncy, nparts, part, ncon, vwgt, vsize, adjwgt, tpwgts, ubvec, options, graphIsValid);
         if (nvtxs == 0)
         {
             // Nothing to partition; METIS would print warnings or fail on an empty graph.
@@ -170,6 +161,28 @@ public static unsafe partial class MetisNative
                 : PartGraphRecursive(&nvtxs, &ncon, pXadj, pAdjncy, pVwgt, pVsize, pAdjwgt, &nparts, pTpwgts, pUbvec, pOptions, &result, pPart);
             objval = result;
             return status;
+        }
+    }
+
+    /// <summary>
+    /// Checks the arguments and orders a graph. <paramref name="graphIsValid"/> skips the checks that read
+    /// <paramref name="xadj"/>, <paramref name="adjncy"/> and the weights, for a caller that has made them.
+    /// </summary>
+    internal static MetisStatus NodeND(
+        Span<int> xadj, Span<int> adjncy, Span<int> perm, Span<int> iperm,
+        ReadOnlySpan<int> vwgt, ReadOnlySpan<int> options, bool graphIsValid)
+    {
+        int nvtxs = ValidateOrdering<int>(xadj, adjncy, perm, iperm, vwgt, options, graphIsValid);
+        if (nvtxs == 0)
+        {
+            // METIS divides by zero on an empty graph, which kills the process; there is nothing to order.
+            return MetisStatus.Ok;
+        }
+
+        EnsureCompatibleLibrary();
+        fixed (int* pXadj = xadj, pAdjncy = adjncy, pVwgt = vwgt, pOptions = options, pPerm = perm, pIperm = iperm)
+        {
+            return NodeND(&nvtxs, pXadj, pAdjncy, pVwgt, pOptions, pPerm, pIperm);
         }
     }
 
