@@ -68,10 +68,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
-        run: >
-          gh release create "$TAG" artifacts/packages/*
-          --repo "$GITHUB_REPOSITORY"
-          --title "$TAG"
-          --generate-notes
-          --verify-tag
-          $([[ "$TAG" == *-* ]] && echo --prerelease)
+        # The release notes from Directory.Build.props come first, then GitHub's list of pull requests.
+        run: |
+          notes="$(unzip -p artifacts/packages/*.nupkg '*.nuspec' | python3 -c '
+          import sys, xml.etree.ElementTree as xml
+          print(xml.parse(sys.stdin.buffer).find(".//{*}releaseNotes").text.strip())')"
+          gh release create "$TAG" artifacts/packages/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "$TAG" \
+            --notes "$notes" \
+            --generate-notes \
+            --verify-tag \
+            $([[ "$TAG" == *-* ]] && echo --prerelease)

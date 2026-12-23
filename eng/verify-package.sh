@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Checks that a packed Metis.Net .nupkg has everything a release needs:
 # the managed assembly for each target framework, both native METIS libraries for each RID,
-# the license and notice files, the README, SourceLink metadata, and a matching .snupkg.
+# the license and notice files, the README, SourceLink metadata, release notes, and a matching .snupkg.
 #
 # Usage: eng/verify-package.sh path/to/Metis.Net.X.Y.Z.nupkg
 set -euo pipefail
@@ -47,6 +47,13 @@ if grep -q '<repository type="git" url="https://github.com/[^"]*" [^>]*commit="[
   echo "ok       SourceLink repository metadata"
 else
   echo "MISSING  SourceLink repository metadata (repository url and commit) in the nuspec"
+  status=1
+fi
+
+if grep -q '<releaseNotes>' <<<"$nuspec"; then
+  echo "ok       release notes"
+else
+  echo "MISSING  release notes (PackageReleaseNotes) in the nuspec"
   status=1
 fi
 
