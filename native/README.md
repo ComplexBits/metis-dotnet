@@ -12,7 +12,7 @@ platform for the metis-dotnet NuGet package: `metis` with 32-bit integers and
 | `linux-x64`   | `libmetis.so`, `libmetis64.so`        | `manylinux_2_28` container (glibc 2.28+)  |
 | `linux-arm64` | `libmetis.so`, `libmetis64.so`        | `manylinux_2_28` container (glibc 2.28+)  |
 | `osx-x64`     | `libmetis.dylib`, `libmetis64.dylib`  | `macos-15-intel`, macOS 11.0+             |
-| `osx-arm64`   | `libmetis.dylib`, `libmetis64.dylib`  | `macos-15`, macOS 11.0+                   |
+| `osx-arm64`   | `libmetis.dylib`, `libmetis64.dylib`  | `macos-15-intel`, macOS 11.0+             |
 
 GKlib is linked into each library statically, and only the 13 `METIS_*` API
 functions from `metis.h` are exported, so `[LibraryImport("metis")]` and
@@ -137,6 +137,11 @@ job uploads an artifact named `native-<rid>` laid out as
 `runtimes/<rid>/native/<files>` plus `licenses/`, ready to merge into the
 package. A separate job runs the tests with AddressSanitizer and
 UndefinedBehaviorSanitizer, and uploads nothing.
+
+GitHub often has no free arm64 Mac, so the `osx-arm64` libraries are built on an
+Intel one, which cannot run them. That job uploads its tests as
+`tests-osx-arm64`, and the `Test (osx-arm64)` job in `ci.yml` runs them, along
+with the .NET tests, on an arm64 Mac. A release still waits for that job.
 
 ## Updating METIS or GKlib
 

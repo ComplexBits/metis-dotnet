@@ -139,6 +139,22 @@ jobs:
           global-json-file: global.json
           dotnet-version: 8.0.x
 
+      # native.yml builds these libraries on an Intel machine, which cannot run their tests.
+      - name: Download the native tests
+        if: matrix.rid == 'osx-arm64'
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: tests-${{ matrix.rid }}
+
+      - name: Run the native tests
+        if: matrix.rid == 'osx-arm64'
+        run: |
+          tar -xzf tests.tar.gz
+          ctest --test-dir build --output-on-failure --no-tests=error --parallel 4
+          for name in metis metis64; do
+            "build/bin/${name}_smoke" "staging/runtimes/${{ matrix.rid }}/native/lib$name.dylib"
+          done
+
       - name: Download the package
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
