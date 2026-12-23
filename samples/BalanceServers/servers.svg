@@ -1,0 +1,139 @@
+<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1400 750' font-family='sans-serif' font-size='18' fill='#191919'>
+<rect width='1400' height='750' fill='#ffffff'/>
+<g transform='translate(20,110)'>
+<text y='-70' font-size='28'>Dealt out in turn</text>
+<text y='-36' font-size='22'>4090 of 5790 requests per second between servers</text>
+<rect x='0' y='0' width='320' height='620' rx='12' fill='#257de0' fill-opacity='0.12'/>
+<text x='16' y='30' font-weight='bold'>large, target 50%</text>
+<text x='16' y='54'>CPU 50%, memory 45%</text>
+<rect x='340' y='0' width='320' height='300' rx='12' fill='#f47230' fill-opacity='0.12'/>
+<text x='356' y='30' font-weight='bold'>small-1, target 25%</text>
+<text x='356' y='54'>CPU 28%, memory 26%</text>
+<rect x='340' y='320' width='320' height='300' rx='12' fill='#00b894' fill-opacity='0.12'/>
+<text x='356' y='578' font-weight='bold'>small-2, target 25%</text>
+<text x='356' y='602'>CPU 22%, memory 29%</text>
+<path stroke='#257de0' stroke-width='6' d='M180,94L247,198'/>
+<path stroke='#f47230' stroke-width='5' d='M540,91L597,202'/>
+<path stroke='#257de0' stroke-width='9' d='M262,382L218,538'/>
+<path stroke='#257de0' stroke-width='2' d='M139,575L72,471'/>
+<path stroke='#257de0' stroke-width='3' d='M139,575L101,131'/>
+<path stroke='#257de0' stroke-width='3' d='M57,287L101,131'/>
+<path stroke='#191919' stroke-width='12' d='M180,94L540,91'/>
+<path stroke='#191919' stroke-width='5' d='M247,198L540,366'/>
+<path stroke='#191919' stroke-width='3' d='M540,91L540,366'/>
+<path stroke='#191919' stroke-width='7' d='M540,91L262,382'/>
+<path stroke='#191919' stroke-width='4' d='M540,91L597,477'/>
+<path stroke='#191919' stroke-width='8' d='M597,202L262,382'/>
+<path stroke='#191919' stroke-width='4' d='M540,91L218,538'/>
+<path stroke='#191919' stroke-width='2' d='M597,477L139,575'/>
+<path stroke='#191919' stroke-width='3' d='M597,477L262,382'/>
+<path stroke='#191919' stroke-width='3' d='M139,575L459,248'/>
+<path stroke='#191919' stroke-width='2' d='M139,575L459,523'/>
+<path stroke='#191919' stroke-width='4' d='M459,523L57,287'/>
+<path stroke='#191919' stroke-width='2' d='M57,287L402,137'/>
+<path stroke='#191919' stroke-width='2' d='M139,575L402,137'/>
+<path stroke='#191919' stroke-width='2' d='M459,248L72,471'/>
+<path stroke='#191919' stroke-width='6' d='M101,131L402,412'/>
+<path stroke='#191919' stroke-width='2' d='M72,471L402,412'/>
+<circle cx='180' cy='94' r='11' fill='#257de0' stroke='#ffffff' stroke-width='2'/>
+<text x='180' y='124' text-anchor='middle' stroke='#ffffff' stroke-width='4' paint-order='stroke'>gateway</text>
+<circle cx='540' cy='91' r='11' fill='#f47230' stroke='#ffffff' stroke-width='2'/>
+<text x='540' y='121' text-anchor='middle' stroke='#ffffff' stroke-width='4' paint-order='stroke'>web</text>
+<circle cx='247' cy='198' r='11' fill='#257de0' stroke='#ffffff' stroke-width='2'/>
+<text x='247' y='228' text-anchor='middle' stroke='#ffffff' stroke-width='4' paint-order='stroke'>auth</text>
+<circle cx='540' cy='366' r='11' fill='#00b894' stroke='#ffffff' stroke-width='2'/>
+<text x='540' y='396' text-anchor='middle' stroke='#ffffff' stroke-width='4' paint-order='stroke'>users</text>
+<circle cx='262' cy='382' r='11' fill='#257de0' stroke='#ffffff' stroke-width='2'/>
+<text x='262' y='412' text-anchor='middle' stroke='#ffffff' stroke-width='4' paint-order='stroke'>catalog</text>
+<circle cx='597' cy='202' r='11' fill='#f47230' stroke='#ffffff' stroke-width='2'/>
+<text x='597' y='232' text-anchor='middle' stroke='#ffffff' stroke-width='4' paint-order='stroke'>search</text>
+<circle cx='218' cy='538' r='11' fill='#257de0' stroke='#ffffff' stroke-width='2'/>
+<text x='218' y='568' text-anchor='middle' stroke='#ffffff' stroke-width='4' paint-order='stroke'>images</text>
+<circle cx='597' cy='477' r='11' fill='#00b894' stroke='#ffffff' stroke-width='2'/>
+<text x='597' y='507' text-anchor='middle' stroke='#ffffff' stroke-width='4' paint-order='stroke'>cart</text>
+<circle cx='139' cy='575' r='11' fill='#257de0' stroke='#ffffff' stroke-width='2'/>
+<text x='139' y='605' text-anchor='middle' stroke='#ffffff' stroke-width='4' paint-order='stroke'>orders</text>
+<circle cx='459' cy='248' r='11' fill='#f47230' stroke='#ffffff' stroke-width='2'/>
+<text x='459' y='278' text-anchor='middle' stroke='#ffffff' stroke-width='4' paint-order='stroke'>payments</text>
+<circle cx='72' cy='471' r='11' fill='#257de0' stroke='#ffffff' stroke-width='2'/>
+<text x='72' y='501' text-anchor='middle' stroke='#ffffff' stroke-width='4' paint-order='stroke'>invoices</text>
+<circle cx='459' cy='523' r='11' fill='#00b894' stroke='#ffffff' stroke-width='2'/>
+<text x='459' y='553' text-anchor='middle' stroke='#ffffff' stroke-width='4' paint-order='stroke'>shipping</text>
+<circle cx='57' cy='287' r='11' fill='#257de0' stroke='#ffffff' stroke-width='2'/>
+<text x='57' y='317' text-anchor='middle' stroke='#ffffff' stroke-width='4' paint-order='stroke'>tracking</text>
+<circle cx='402' cy='137' r='11' fill='#f47230' stroke='#ffffff' stroke-width='2'/>
+<text x='402' y='167' text-anchor='middle' stroke='#ffffff' stroke-width='4' paint-order='stroke'>email</text>
+<circle cx='101' cy='131' r='11' fill='#257de0' stroke='#ffffff' stroke-width='2'/>
+<text x='101' y='161' text-anchor='middle' stroke='#ffffff' stroke-width='4' paint-order='stroke'>events</text>
+<circle cx='402' cy='412' r='11' fill='#00b894' stroke='#ffffff' stroke-width='2'/>
+<text x='402' y='442' text-anchor='middle' stroke='#ffffff' stroke-width='4' paint-order='stroke'>reports</text>
+</g>
+<g transform='translate(720,110)'>
+<text y='-70' font-size='28'>Placed by METIS</text>
+<text y='-36' font-size='22'>700 of 5790 requests per second between servers</text>
+<rect x='0' y='0' width='320' height='620' rx='12' fill='#257de0' fill-opacity='0.12'/>
+<text x='16' y='30' font-weight='bold'>large, target 50%</text>
+<text x='16' y='54'>CPU 53%, memory 53%</text>
+<rect x='340' y='0' width='320' height='300' rx='12' fill='#f47230' fill-opacity='0.12'/>
+<text x='356' y='30' font-weight='bold'>small-1, target 25%</text>
+<text x='356' y='54'>CPU 25%, memory 26%</text>
+<rect x='340' y='320' width='320' height='300' rx='12' fill='#00b894' fill-opacity='0.12'/>
+<text x='356' y='578' font-weight='bold'>small-2, target 25%</text>
+<text x='356' y='602'>CPU 22%, memory 21%</text>
+<path stroke='#257de0' stroke-width='12' d='M180,94L247,198'/>
+<path stroke='#257de0' stroke-width='6' d='M180,94L262,382'/>
+<path stroke='#257de0' stroke-width='5' d='M262,382L218,538'/>
+<path stroke='#257de0' stroke-width='3' d='M247,198L218,538'/>
+<path stroke='#257de0' stroke-width='7' d='M247,198L139,575'/>
+<path stroke='#257de0' stroke-width='5' d='M247,198L72,471'/>
+<path stroke='#257de0' stroke-width='4' d='M247,198L101,131'/>
+<path stroke='#257de0' stroke-width='8' d='M72,471L139,575'/>
+<path stroke='#257de0' stroke-width='9' d='M139,575L57,287'/>
+<path stroke='#257de0' stroke-width='4' d='M247,198L57,287'/>
+<path stroke='#257de0' stroke-width='3' d='M101,131L139,575'/>
+<path stroke='#f47230' stroke-width='3' d='M540,91L597,202'/>
+<path stroke='#f47230' stroke-width='2' d='M540,91L459,248'/>
+<path stroke='#00b894' stroke-width='4' d='M540,366L597,477'/>
+<path stroke='#00b894' stroke-width='2' d='M597,477L459,523'/>
+<path stroke='#f47230' stroke-width='2' d='M597,202L459,248'/>
+<path stroke='#00b894' stroke-width='3' d='M597,477L402,412'/>
+<path stroke='#f47230' stroke-width='2' d='M459,248L402,137'/>
+<path stroke='#191919' stroke-width='2' d='M101,131L540,91'/>
+<path stroke='#191919' stroke-width='2' d='M540,91L540,366'/>
+<path stroke='#191919' stroke-width='2' d='M540,91L459,523'/>
+<path stroke='#191919' stroke-width='3' d='M540,91L402,412'/>
+<path stroke='#191919' stroke-width='6' d='M402,412L402,137'/>
+<circle cx='180' cy='94' r='11' fill='#257de0' stroke='#ffffff' stroke-width='2'/>
+<text x='180' y='124' text-anchor='middle' stroke='#ffffff' stroke-width='4' paint-order='stroke'>gateway</text>
+<circle cx='247' cy='198' r='11' fill='#257de0' stroke='#ffffff' stroke-width='2'/>
+<text x='247' y='228' text-anchor='middle' stroke='#ffffff' stroke-width='4' paint-order='stroke'>web</text>
+<circle cx='262' cy='382' r='11' fill='#257de0' stroke='#ffffff' stroke-width='2'/>
+<text x='262' y='412' text-anchor='middle' stroke='#ffffff' stroke-width='4' paint-order='stroke'>auth</text>
+<circle cx='218' cy='538' r='11' fill='#257de0' stroke='#ffffff' stroke-width='2'/>
+<text x='218' y='568' text-anchor='middle' stroke='#ffffff' stroke-width='4' paint-order='stroke'>users</text>
+<circle cx='139' cy='575' r='11' fill='#257de0' stroke='#ffffff' stroke-width='2'/>
+<text x='139' y='605' text-anchor='middle' stroke='#ffffff' stroke-width='4' paint-order='stroke'>catalog</text>
+<circle cx='72' cy='471' r='11' fill='#257de0' stroke='#ffffff' stroke-width='2'/>
+<text x='72' y='501' text-anchor='middle' stroke='#ffffff' stroke-width='4' paint-order='stroke'>search</text>
+<circle cx='57' cy='287' r='11' fill='#257de0' stroke='#ffffff' stroke-width='2'/>
+<text x='57' y='317' text-anchor='middle' stroke='#ffffff' stroke-width='4' paint-order='stroke'>images</text>
+<circle cx='101' cy='131' r='11' fill='#257de0' stroke='#ffffff' stroke-width='2'/>
+<text x='101' y='161' text-anchor='middle' stroke='#ffffff' stroke-width='4' paint-order='stroke'>cart</text>
+<circle cx='540' cy='91' r='11' fill='#f47230' stroke='#ffffff' stroke-width='2'/>
+<text x='540' y='121' text-anchor='middle' stroke='#ffffff' stroke-width='4' paint-order='stroke'>orders</text>
+<circle cx='597' cy='202' r='11' fill='#f47230' stroke='#ffffff' stroke-width='2'/>
+<text x='597' y='232' text-anchor='middle' stroke='#ffffff' stroke-width='4' paint-order='stroke'>payments</text>
+<circle cx='459' cy='248' r='11' fill='#f47230' stroke='#ffffff' stroke-width='2'/>
+<text x='459' y='278' text-anchor='middle' stroke='#ffffff' stroke-width='4' paint-order='stroke'>invoices</text>
+<circle cx='540' cy='366' r='11' fill='#00b894' stroke='#ffffff' stroke-width='2'/>
+<text x='540' y='396' text-anchor='middle' stroke='#ffffff' stroke-width='4' paint-order='stroke'>shipping</text>
+<circle cx='597' cy='477' r='11' fill='#00b894' stroke='#ffffff' stroke-width='2'/>
+<text x='597' y='507' text-anchor='middle' stroke='#ffffff' stroke-width='4' paint-order='stroke'>tracking</text>
+<circle cx='459' cy='523' r='11' fill='#00b894' stroke='#ffffff' stroke-width='2'/>
+<text x='459' y='553' text-anchor='middle' stroke='#ffffff' stroke-width='4' paint-order='stroke'>email</text>
+<circle cx='402' cy='412' r='11' fill='#00b894' stroke='#ffffff' stroke-width='2'/>
+<text x='402' y='442' text-anchor='middle' stroke='#ffffff' stroke-width='4' paint-order='stroke'>events</text>
+<circle cx='402' cy='137' r='11' fill='#f47230' stroke='#ffffff' stroke-width='2'/>
+<text x='402' y='167' text-anchor='middle' stroke='#ffffff' stroke-width='4' paint-order='stroke'>reports</text>
+</g>
+</svg>

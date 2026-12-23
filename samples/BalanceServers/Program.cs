@@ -1,6 +1,11 @@
 // Places services on servers so that CPU and memory use match what each server has, while services
-// that talk to each other a lot stay together.
+// that talk to each other a lot stay together. Draws the result as an SVG image.
+//
+//   dotnet run [output.svg]
+using System.Text;
 using Metis;
+
+string output = args.Length > 0 ? args[0] : "servers.svg";
 
 // CPU in tenths of a core, memory in units of 100 MB.
 (string Name, int Cpu, int Memory)[] services =
@@ -90,3 +95,65 @@ long totalTraffic = calls.Sum(call => (long)call.Traffic);
 Console.WriteLine();
 Console.WriteLine($"Traffic between servers: {placement.EdgeCut} of {totalTraffic} requests per second");
 Console.WriteLine($"Dealing services out in turn: {graph.ComputeEdgeCut(inTurn)} of {totalTraffic} requests per second");
+
+File.WriteAllText(output, Draw());
+Console.WriteLine($"Wrote {Path.GetFullPath(output)}");
+
+string Draw()
+{
+    var svg = new StringBuilder();
+    svg.AppendLine("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1400 750' font-family='sans-serif' font-size='18' fill='#191919'>");
+    svg.AppendLine("<rect width='1400' height='750' fill='#ffffff'/>");
+    DrawPlacement(20, "Dealt out in turn", inTurn);
+    DrawPlacement(720, "Placed by METIS", placement.ToArray());
+    svg.AppendLine("</svg>");
+    return svg.ToString();
+
+    void DrawPlacement(int left, string title, int[] serverOf)
+    {
+        // The large server has the left half, and the two small ones share the right half. The text is
+        // above or below the services, where no lines between servers cross it.
+        (int X, int Y, int Height, int TextY, int CenterY)[] boxes = [(0, 0, 620, 30, 335), (340, 0, 300, 30, 170), (340, 320, 300, 578, 445)];
+        string[] colors = ["#257de0", "#f47230", "#00b894"];
+
+        svg.AppendLine($"<g transform='translate({left},110)'>");
+        svg.AppendLine($"<text y='-70' font-size='28'>{title}</text>");
+        svg.AppendLine($"<text y='-36' font-size='22'>{graph.ComputeEdgeCut(serverOf)} of {totalTraffic} requests per second between servers</text>");
+
+        // Put the services of each server on an ellipse in its box.
+        var places = new (int X, int Y)[services.Length];
+        for (int s = 0; s < servers.Length; s++)
+        {
+            var (x, y, height, textY, centerY) = boxes[s];
+            int[] placed = [.. Enumerable.Range(0, services.Length).Where(v => serverOf[v] == s)];
+            for (int i = 0; i < placed.Length; i++)
+            {
+                double angle = 2 * Math.PI * (i + 0.25) / placed.Length;
+                places[placed[i]] = ((int)(x + 160 + 105 * Math.Sin(angle)), (int)(centerY - (height / 2 - 65) * Math.Cos(angle)));
+            }
+
+            double cpu = Math.Round(100.0 * placed.Sum(v => services[v].Cpu) / totalCpu);
+            double memory = Math.Round(100.0 * placed.Sum(v => services[v].Memory) / totalMemory);
+            svg.AppendLine($"<rect x='{x}' y='{y}' width='320' height='{height}' rx='12' fill='{colors[s]}' fill-opacity='0.12'/>");
+            svg.AppendLine($"<text x='{x + 16}' y='{textY}' font-weight='bold'>{servers[s].Name}, target {100 * servers[s].Share}%</text>");
+            svg.AppendLine($"<text x='{x + 16}' y='{textY + 24}'>CPU {cpu}%, memory {memory}%</text>");
+        }
+
+        // The more requests, the thicker the line. The lines between servers are black, and on top.
+        foreach (var (from, to, traffic) in calls.OrderBy(call => serverOf[vertices[call.From]] != serverOf[vertices[call.To]]))
+        {
+            int a = vertices[from], b = vertices[to];
+            string color = serverOf[a] == serverOf[b] ? colors[serverOf[a]] : "#191919";
+            svg.AppendLine($"<path stroke='{color}' stroke-width='{2 + traffic / 90}' d='M{places[a].X},{places[a].Y}L{places[b].X},{places[b].Y}'/>");
+        }
+
+        for (int v = 0; v < services.Length; v++)
+        {
+            var (x, y) = places[v];
+            svg.AppendLine($"<circle cx='{x}' cy='{y}' r='11' fill='{colors[serverOf[v]]}' stroke='#ffffff' stroke-width='2'/>");
+            svg.AppendLine($"<text x='{x}' y='{y + 30}' text-anchor='middle' stroke='#ffffff' stroke-width='4' paint-order='stroke'>{services[v].Name}</text>");
+        }
+
+        svg.AppendLine("</g>");
+    }
+}
