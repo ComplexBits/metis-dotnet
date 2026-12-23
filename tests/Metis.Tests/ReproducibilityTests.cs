@@ -1,3 +1,6 @@
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+
 namespace Metis.Tests;
 
 /// <summary>
@@ -33,6 +36,26 @@ public class ReproducibilityTests
         Assert.Equal(first.Permutation.ToArray(), second.Permutation.ToArray());
     }
 
+    /// <summary>
+    /// The expected values are what every platform gives. A new METIS version or patch can change them;
+    /// native/test/options.c compares many more cases in the same way.
+    /// </summary>
+    [Fact]
+    public void SameSeedGivesSameResultOnEveryPlatform()
+    {
+        var graph = TestGraphs.Grid(60, 60);
+        var options = new PartitionOptions { Seed = 42 };
+
+        var kway = graph.PartitionKway(7, options);
+        var recursive = graph.PartitionRecursive(7, options);
+        var ordering = graph.ComputeOrdering(new OrderingOptions { Seed = 42 });
+
+        Assert.Equal((250L, "97357CD75CBF3C08", 232L, "8BE5D558C1948D13", "1F2D72602D35F643"), (
+            kway.EdgeCut, Fingerprint(kway.ToArray()),
+            recursive.EdgeCut, Fingerprint(recursive.ToArray()),
+            Fingerprint(ordering.Permutation)));
+    }
+
     [Fact]
     public void SeededResultsAreReproducibleUnderConcurrency()
     {
@@ -61,6 +84,9 @@ public class ReproducibilityTests
 
         Assert.All(results, result => Assert.Equal(expected, result));
     }
+
+    private static string Fingerprint(ReadOnlySpan<int> values) =>
+        Convert.ToHexString(SHA256.HashData(MemoryMarshal.AsBytes(values)))[..16];
 
     private static GraphPartition Partition(MetisGraph graph, bool kway, PartitionOptions options) =>
         kway ? graph.PartitionKway(5, options) : graph.PartitionRecursive(5, options);

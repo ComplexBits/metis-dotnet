@@ -20,6 +20,15 @@ set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
 project(metis_native LANGUAGES C)
 
+# The same seed has to give the same result on every platform. By default, GCC
+# and Clang turn a*b+c into one fused instruction where the CPU always has one
+# (arm64, not x64). It rounds once instead of twice, and METIS compares the
+# results, so it made other choices on arm64. MSVC does not fuse by default
+# since Visual Studio 2022.
+if(NOT MSVC)
+  add_compile_options(-ffp-contract=off)
+endif()
+
 set(METIS_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/external/METIS"
     CACHE PATH "METIS source tree (KarypisLab/METIS)")
 set(GKLIB_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/external/GKlib"
@@ -228,6 +237,7 @@ function(add_metis_tests target idx_width)
     LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/bin")
   add_test(NAME ${target}_smoke COMMAND ${target}_smoke "$<TARGET_FILE:${target}>")
   add_test(NAME ${target}_regressions COMMAND ${target}_options regressions)
+  add_test(NAME ${target}_large COMMAND ${target}_options large)
   # Every round runs all combinations of the on/off and enum options. The k-way
   # rounds are the slow ones, so each is a test of its own for ctest --parallel.
   foreach(_round RANGE 1 4)

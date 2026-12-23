@@ -52,8 +52,9 @@ int metisnet_raise(int sig) {
 }
 
 /*----------------------------------------------------------------------------
- * rand() and srand(): splitmix64, one state per thread. Values are in
- * [0, RAND_MAX] like the C library's, because GKlib scales by RAND_MAX.
+ * rand() and srand(): splitmix64, one state per thread. The range does not
+ * follow the C library's RAND_MAX, which is smaller on Windows, so a seed gives
+ * the same numbers on every platform.
  *--------------------------------------------------------------------------*/
 
 static METISNET_TLS uint64_t rng_state;
@@ -74,5 +75,5 @@ int metisnet_rand(void) {
   z = (z ^ (z >> 30)) * UINT64_C(0xBF58476D1CE4E5B9);
   z = (z ^ (z >> 27)) * UINT64_C(0x94D049BB133111EB);
   z ^= z >> 31;
-  return (int)((z >> 33) & (uint64_t)RAND_MAX);
+  return (int)((z >> 33) & METISNET_RAND_MAX);
 }

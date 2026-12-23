@@ -30,7 +30,9 @@ public sealed record PartitionOptions
     /// <remarks>
     /// METIS seeds every call, with a fixed default when no seed is given. The native library in this
     /// package keeps its random number state per thread, so results are reproducible even while other
-    /// METIS calls run concurrently. They are not expected to match other METIS builds bit for bit.
+    /// METIS calls run concurrently. The same seed also gives the same result on every platform, except
+    /// in rare cases when parts may weigh more than twice their target. Results can change with a new
+    /// version of this package, and they are not expected to match other METIS builds bit for bit.
     /// </remarks>
     public int? Seed { get; init; }
 
