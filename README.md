@@ -107,7 +107,8 @@ ReadOnlySpan<int> iperm = ordering.InversePermutation;
 
 [samples/](https://github.com/ComplexBits/metis-dotnet/tree/main/samples) has small console apps:
 partitioning a grid, balancing services across servers, splitting a triangle mesh, building Nanite-style
-detail levels for a mesh, reordering a sparse matrix, and splitting the roads of a city.
+detail levels for a mesh, reordering a sparse matrix, splitting the roads of a city, and dividing
+8 billion people into regions, which takes 64-bit weights.
 
 ## Low-level bindings
 
