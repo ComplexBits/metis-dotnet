@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The other package settings are in Directory.Build.props. -->
+  <PropertyGroup>
+    <TargetFrameworks>net8.0;net10.0</TargetFrameworks>
+    <RootNamespace>Metis</RootNamespace>
+    <Description>Partitions and reorders Math.NET Numerics matrices with METIS: splits the rows of a sparse matrix into parts with few nonzeros between them, and finds orders of its rows and columns that keep its Cholesky factor sparse. Connects Math.NET Numerics to Metis.Net, the unofficial .NET bindings for METIS.</Description>
+    <PackageTags>metis;mathnet;math.net;sparse;matrix;graph;partitioning;graph-partitioning;nested-dissection;fill-reducing;ordering</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="$(RepoRoot)src/Metis/Metis.csproj" />
+    <PackageReference Include="MathNet.Numerics" Version="5.0.0" />
+  </ItemGroup>
+
+</Project>

@@ -160,6 +160,7 @@ arrays yourself. Each one also installs `Metis.Net`.
 | Package | What it does |
 | --- | --- |
 | [Metis.Net.QuikGraph](https://github.com/ComplexBits/metis-dotnet/tree/main/src/Metis.Net.QuikGraph) | Partitions [QuikGraph](https://github.com/KeRNeLith/QuikGraph) graphs, and gives the part of each of your own vertices. |
+| [Metis.Net.MathNet](https://github.com/ComplexBits/metis-dotnet/tree/main/src/Metis.Net.MathNet) | Partitions the rows of [Math.NET Numerics](https://numerics.mathdotnet.com/) matrices, and applies fill-reducing orderings to matrices and vectors. |
 
 ## Samples
 
