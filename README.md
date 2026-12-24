@@ -104,6 +104,15 @@ ReadOnlySpan<int> perm = ordering.Permutation;
 ReadOnlySpan<int> iperm = ordering.InversePermutation;
 ```
 
+## Packages for other libraries
+
+These packages convert the types of another library, so you don't have to number the vertices and build the
+arrays yourself. Each one also installs `Metis.Net`.
+
+| Package | What it does |
+| --- | --- |
+| [Metis.Net.QuikGraph](https://github.com/ComplexBits/metis-dotnet/tree/main/src/Metis.Net.QuikGraph) | Partitions [QuikGraph](https://github.com/KeRNeLith/QuikGraph) graphs, and gives the part of each of your own vertices. |
+
 ## Samples
 
 [samples/](https://github.com/ComplexBits/metis-dotnet/tree/main/samples) has small console apps:

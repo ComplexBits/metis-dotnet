@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The other package settings are in Directory.Build.props. -->
+  <PropertyGroup>
+    <TargetFrameworks>net8.0;net10.0</TargetFrameworks>
+    <RootNamespace>Metis</RootNamespace>
+    <Description>Partitions QuikGraph graphs with METIS: splits the vertices of a graph into parts of equal weight and keeps the number, or the weight, of the edges between the parts small. Connects QuikGraph to Metis.Net, the unofficial .NET bindings for METIS.</Description>
+    <PackageTags>metis;quikgraph;quickgraph;graph;partitioning;graph-partitioning;clustering</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="$(RepoRoot)src/Metis/Metis.csproj" />
+    <PackageReference Include="QuikGraph" Version="2.5.0" />
+  </ItemGroup>
+
+</Project>
