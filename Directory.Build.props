@@ -31,7 +31,7 @@
 
   <!-- Version. Release builds pass -p:Version=X.Y.Z from the git tag (see .github/workflows/publish.yml). -->
   <PropertyGroup>
-    <VersionPrefix>0.1.2</VersionPrefix>
+    <VersionPrefix>0.2.0</VersionPrefix>
   </PropertyGroup>
 
   <!--
@@ -41,11 +41,14 @@
   -->
   <PropertyGroup Condition="'$(IsPackable)' == 'true'">
     <PackageReleaseNotes>
-The same seed now gives the same result on every platform. Because of this, results change on Windows, and on arm64 also on Linux and macOS: a seed can give another partition or ordering there than in 0.1.1, and so can a call without a seed. Results on x64 Linux and macOS stay the same.
+Metis.Net now splits meshes and works on Alpine Linux, and there are two new packages for QuikGraph and Math.NET Numerics. Existing code gets the same results as in 0.1.2.
 
-- Partitioning a large MetisGraph is faster, by 9% to 23% in tests with a million vertices.
-- On Windows, METIS now picks random vertices from the whole graph. Before, it never picked one above number 32767.
-- MetisGraphBuilder.Build throws an InvalidOperationException when several threads added edges at the same time and damaged the graph. Before, it could return a graph that makes METIS corrupt memory. Several threads still must not share a builder.
+- Meshes: MetisMesh takes the elements of a finite element mesh. PartitionDual balances the elements, and PartitionNodal balances the nodes. ToDualGraph and ToNodalGraph turn the mesh into a MetisGraph. MetisNative has the METIS mesh functions too.
+- Alpine Linux: the package has native libraries for Alpine 3.13 or later, and for other Linux systems with musl, on x64 and arm64. Before, every call to METIS threw a DllNotFoundException there.
+- Many seeds: PartitionKwayBestOf and PartitionRecursiveBestOf try many seeds on several threads and return the best partition. GraphPartition.Seed tells which seed it came from.
+- Results of other METIS builds: set RandomGenerator in PartitionOptions or OrderingOptions to get the results of METIS 5.2.1 built on Linux or on Windows, or with GKlib's own random numbers. The README lists the cases where results still differ.
+- New package Metis.Net.QuikGraph: partitions QuikGraph graphs and gives the part of each of your own vertices.
+- New package Metis.Net.MathNet: partitions the rows of sparse Math.NET Numerics matrices, and reorders matrices and vectors to keep Cholesky factors sparse.
     </PackageReleaseNotes>
   </PropertyGroup>
 
