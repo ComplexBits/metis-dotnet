@@ -56,6 +56,21 @@ public class ReproducibilityTests
             Fingerprint(ordering.Permutation)));
     }
 
+    /// <summary>See <see cref="SameSeedGivesSameResultOnEveryPlatform"/>.</summary>
+    [Fact]
+    public void MeshesGiveSameResultOnEveryPlatform()
+    {
+        var mesh = MetisMesh.FromElements(41 * 41, TestMeshes.Triangles(40, 40));
+        var options = new PartitionOptions { Seed = 42 };
+
+        var dual = mesh.PartitionDual(7, commonNodes: 2, options);
+        var nodal = mesh.PartitionNodal(7, options);
+
+        Assert.Equal((154L, "1098EA5700E208BF", "796588577630CD3B", 289L, "DD9D417141E6BB06", "411BBDA31319D840"), (
+            dual.ObjectiveValue, Fingerprint(dual.ElementParts), Fingerprint(dual.NodeParts),
+            nodal.ObjectiveValue, Fingerprint(nodal.ElementParts), Fingerprint(nodal.NodeParts)));
+    }
+
     [Fact]
     public void SeededResultsAreReproducibleUnderConcurrency()
     {

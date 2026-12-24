@@ -12,8 +12,9 @@ namespace Metis;
 public enum MetisOption
 {
     /// <summary>
-    /// Partitioning method, a <see cref="MetisPartitionType"/> (<c>METIS_OPTION_PTYPE</c>). The functions in
-    /// <see cref="MetisNative"/> ignore it, because each has its own method.
+    /// Partitioning method, a <see cref="MetisPartitionType"/> (<c>METIS_OPTION_PTYPE</c>). Only
+    /// <c>PartMeshDual</c> and <c>PartMeshNodal</c> in <see cref="MetisNative"/> use it, and default to
+    /// <c>Kway</c>. The other functions have one method each.
     /// </summary>
     PType = 0,
 

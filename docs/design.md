@@ -5,8 +5,8 @@ Why the library is built the way it is. The [README](../README.md) explains how 
 
 ## Managed library
 
-- **Two layers.** `MetisNative` binds the C API, and `MetisGraph` builds on it for everyday use. The
-  low level stays public for code that already has METIS arrays.
+- **Two layers.** `MetisNative` binds the C API, and `MetisGraph` and `MetisMesh` build on it for everyday
+  use. The low level stays public for code that already has METIS arrays.
 - **Pointer and span overloads.** The pointer overloads of `MetisNative` match `metis.h` exactly and
   check nothing. The span overloads need no unsafe code, and an empty span means `NULL`, which is how
   METIS marks an optional array.
@@ -41,7 +41,15 @@ Why the library is built the way it is. The [README](../README.md) explains how 
   threads. By default there is one call per processor, because more would only need more memory.
 - **Assembly name `Metis.Net`, namespace `Metis`.** An assembly called `Metis.dll` would collide with
   the native `metis.dll`, because Windows file names ignore case.
-- **Mesh functions are left out.** They can be added in the same way when someone needs them.
+- **Meshes with elements of fewer than two nodes are rejected.** In the dual graph, METIS joins such an element
+  to itself, and it cannot partition a graph with self-loops. The nodal functions of `MetisNative` still take
+  them, because they are harmless there.
+- **The graph of a mesh is counted when it could be too large.** METIS counts its edges in `idx_t`, and writes
+  outside its buffers when they do not fit. For most meshes, an upper bound that is quick to compute is low
+  enough. For the others, the edges are counted before the call. If there are too many for 32 bits, the span
+  overloads throw, and `MetisMesh` switches to `metis64`.
+- **METIS never sees a 1-based mesh from the span overloads.** It would renumber the arrays in place, and leave
+  them and the options changed when it fails. So they pass 0-based copies.
 
 ## Integration packages
 

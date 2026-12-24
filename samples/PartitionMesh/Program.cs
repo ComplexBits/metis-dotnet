@@ -11,26 +11,9 @@ string output = args.Length > 0 ? args[0] : "mesh.svg";
 
 var (points, triangles) = PlateWithHole(around: 96, outward: 14);
 
-// METIS partitions graphs, so build the dual graph of the mesh: every triangle is a vertex, and two
-// triangles are joined when they share a side. A side belongs to at most two triangles.
-var firstTriangle = new Dictionary<(int, int), int>();
-var sharedSides = new List<(int From, int To, (int A, int B) Side)>();
-for (int t = 0; t < triangles.Length; t++)
-{
-    for (int k = 0; k < 3; k++)
-    {
-        int a = triangles[t][k], b = triangles[t][(k + 1) % 3];
-        var side = (Math.Min(a, b), Math.Max(a, b));
-        if (!firstTriangle.TryAdd(side, t))
-        {
-            sharedSides.Add((firstTriangle[side], t, side));
-        }
-    }
-}
-
-MetisGraph graph = MetisGraph.FromEdges(triangles.Length, sharedSides.Select(shared => (shared.From, shared.To)));
-
-GraphPartition partition = graph.PartitionKway(PartCount, new PartitionOptions
+// Two triangles are neighbours when they share a side, which has two points.
+MetisMesh mesh = MetisMesh.FromElements(points.Length, triangles);
+MeshPartition partition = mesh.PartitionDual(PartCount, commonNodes: 2, new PartitionOptions
 {
     // Minimize the data that the processes exchange, rather than the number of shared sides.
     Objective = PartitionObjective.CommunicationVolume,
@@ -41,9 +24,14 @@ GraphPartition partition = graph.PartitionKway(PartCount, new PartitionOptions
     Seed = 1,
 });
 
-Console.WriteLine($"Mesh: {points.Length} points, {triangles.Length} triangles, {graph.EdgeCount} shared sides");
-Console.WriteLine($"Triangles per part: {string.Join(", ", partition.GetPartSizes())}");
-Console.WriteLine($"Sides between parts: {partition.EdgeCut}");
+// The graph that METIS made from the mesh and partitioned: every triangle is a vertex.
+MetisGraph graph = mesh.ToDualGraph(commonNodes: 2);
+int[][] trianglesByPart = partition.GetElementsByPart(), pointsByPart = partition.GetNodesByPart();
+
+Console.WriteLine($"Mesh: {mesh.NodeCount} points, {mesh.ElementCount} triangles, {graph.EdgeCount} shared sides");
+Console.WriteLine($"Triangles per part: {string.Join(", ", trianglesByPart.Select(part => part.Length))}");
+Console.WriteLine($"Points per part: {string.Join(", ", pointsByPart.Select(part => part.Length))}");
+Console.WriteLine($"Sides between parts: {graph.ComputeEdgeCut(partition.ElementParts)}");
 Console.WriteLine($"Values exchanged per step: {partition.ObjectiveValue}");
 
 File.WriteAllText(output, Draw());
@@ -91,7 +79,6 @@ string Draw()
     svg.AppendLine("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 640 640'>");
     svg.AppendLine("<rect width='640' height='640' fill='#ffffff'/>");
 
-    int[][] trianglesByPart = partition.GetVerticesByPart();
     for (int part = 0; part < PartCount; part++)
     {
         svg.Append($"<path fill='{colors[part]}' stroke='#ffffff' stroke-width='0.5' stroke-linejoin='round' d='");
@@ -105,11 +92,15 @@ string Draw()
 
     // Draw the sides between parts on top, as thicker lines.
     svg.Append("<path fill='none' stroke='#191919' stroke-width='2.5' stroke-linecap='round' d='");
-    foreach (var (from, to, side) in sharedSides)
+    for (int t = 0; t < triangles.Length; t++)
     {
-        if (partition[from] != partition[to])
+        foreach (int neighbor in graph.GetNeighbors(t))
         {
-            svg.Append($"M{Position(side.A)}L{Position(side.B)}");
+            if (t < neighbor && partition.ElementParts[t] != partition.ElementParts[neighbor])
+            {
+                int[] side = [.. triangles[t].Intersect(triangles[neighbor])];
+                svg.Append($"M{Position(side[0])}L{Position(side[1])}");
+            }
         }
     }
 

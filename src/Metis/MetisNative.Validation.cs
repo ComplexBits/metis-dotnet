@@ -88,35 +88,10 @@ public static unsafe partial class MetisNative
     private static int ValidateGraph<T>(ReadOnlySpan<T> xadj, ReadOnlySpan<T> adjncy, ReadOnlySpan<T> options)
         where T : unmanaged, IBinaryInteger<T>
     {
-        if (xadj.IsEmpty)
-        {
-            throw new ArgumentException("xadj must have nvtxs + 1 elements, so at least one.", nameof(xadj));
-        }
-
         RequireOptionalLength(options, NOptions, nameof(options));
         int numbering = NumberingBase(options);
-
+        int nedges = ValidateOffsets(xadj, adjncy, numbering, "nvtxs", nameof(xadj), nameof(adjncy));
         int nvtxs = xadj.Length - 1;
-        if (xadj[0] != T.CreateTruncating(numbering))
-        {
-            throw new ArgumentException($"xadj[0] must be {numbering} for {numbering}-based numbering, but is {xadj[0]}.", nameof(xadj));
-        }
-
-        for (int i = 0; i < nvtxs; i++)
-        {
-            if (xadj[i + 1] < xadj[i])
-            {
-                throw new ArgumentException($"xadj must be non-decreasing, but xadj[{i + 1}] = {xadj[i + 1]} is less than xadj[{i}] = {xadj[i]}.", nameof(xadj));
-            }
-        }
-
-        // The offsets start at 0 or 1 and do not decrease, so the last one is the largest.
-        long nedges = long.CreateTruncating(xadj[nvtxs]) - numbering;
-        if (adjncy.Length < nedges)
-        {
-            throw new ArgumentException($"adjncy must have at least xadj[nvtxs] - xadj[0] = {nedges} elements, but has {adjncy.Length}.", nameof(adjncy));
-        }
-
         T firstVertex = T.CreateTruncating(numbering);
         T lastVertex = T.CreateTruncating(nvtxs - 1 + numbering);
         for (int u = 0; u < nvtxs; u++)
@@ -136,8 +111,45 @@ public static unsafe partial class MetisNative
             }
         }
 
-        RequireUndirected(xadj, adjncy, nvtxs, (int)nedges, numbering);
+        RequireUndirected(xadj, adjncy, nvtxs, nedges, numbering);
         return nvtxs;
+    }
+
+    /// <summary>
+    /// Checks the offsets that say where each list starts in <paramref name="values"/>: a graph's
+    /// <c>xadj</c> or a mesh's <c>eptr</c>. Returns the total length of the lists.
+    /// </summary>
+    private static int ValidateOffsets<T>(
+        ReadOnlySpan<T> offsets, ReadOnlySpan<T> values, int numbering, string countName, string offsetsName, string valuesName)
+        where T : unmanaged, IBinaryInteger<T>
+    {
+        if (offsets.IsEmpty)
+        {
+            throw new ArgumentException($"{offsetsName} must have {countName} + 1 elements, so at least one.", offsetsName);
+        }
+
+        if (offsets[0] != T.CreateTruncating(numbering))
+        {
+            throw new ArgumentException($"{offsetsName}[0] must be {numbering} for {numbering}-based numbering, but is {offsets[0]}.", offsetsName);
+        }
+
+        int count = offsets.Length - 1;
+        for (int i = 0; i < count; i++)
+        {
+            if (offsets[i + 1] < offsets[i])
+            {
+                throw new ArgumentException($"{offsetsName} must be non-decreasing, but {offsetsName}[{i + 1}] = {offsets[i + 1]} is less than {offsetsName}[{i}] = {offsets[i]}.", offsetsName);
+            }
+        }
+
+        // The offsets start at 0 or 1 and do not decrease, so the last one is the largest.
+        long length = long.CreateTruncating(offsets[count]) - numbering;
+        if (values.Length < length)
+        {
+            throw new ArgumentException($"{valuesName} must have at least {offsetsName}[{countName}] - {offsetsName}[0] = {length} elements, but has {values.Length}.", valuesName);
+        }
+
+        return (int)length;
     }
 
     /// <summary>

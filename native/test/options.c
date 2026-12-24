@@ -2,14 +2,15 @@
  * Stress test for METIS option combinations.
  *
  * Usage: metis_options <regressions | large>
- *        metis_options <kway | recursive | nodend> <first round> <last round> [-v]
+ *        metis_options <kway | recursive | nodend | mesh> <first round> <last round> [-v]
  *
  * One round runs every combination of the on/off and enum options once. Each
  * case also draws a graph, weights, a part count and the numeric options from a
  * generator seeded with the case number, so a case is the same on every run and
  * platform. Results are checked by rule: parts in range, the reported cut or
- * volume equal to a recount, orderings that are permutations. With 64-bit idx_t,
- * half of the cases have weights that do not fit in 32 bits.
+ * volume equal to a recount, orderings that are permutations, nodes in the part of
+ * one of their elements or the other way around. With 64-bit idx_t, half of the
+ * cases have weights that do not fit in 32 bits.
  *
  * "large" runs METIS a few times on a graph with more than 32768 vertices.
  *
@@ -468,6 +469,183 @@ static int ordering_case(int number, int verbose) {
 }
 
 /*----------------------------------------------------------------------------
+ * Random meshes
+ *--------------------------------------------------------------------------*/
+
+typedef struct {
+  const char *kind;
+  idx_t ne, nn;
+  idx_t *eptr, *eind;
+} mesh;
+
+static void add_element(mesh *m, int count, const int *nodes) {
+  int i;
+  for (i = 0; i < count; i++) m->eind[m->eptr[m->ne] + i] = nodes[i];
+  m->eptr[m->ne + 1] = m->eptr[m->ne] + count;
+  m->ne++;
+}
+
+/* Elements have at least two nodes, because METIS joins smaller ones to
+ * themselves in the dual graph. The bindings refuse those. */
+static mesh random_mesh(void) {
+  mesh m = {NULL, 0, 0, NULL, NULL};
+  int rows, columns, count, size, start, r, c, i, j, nodes[8];
+  int kind = pick(0, 3);
+
+  rows = pick(1, 10);
+  columns = pick(1, 12);
+  count = pick(1, 120);
+  m.eptr = NEW(idx_t, 2 * rows * columns + count + 1);
+  m.eind = NEW(idx_t, 6 * rows * columns + 8 * count);
+  switch (kind) {
+  case 0:
+  case 1:
+    m.kind = kind == 0 ? "triangles" : "squares";
+    m.nn = (rows + 1) * (columns + 1) + pick(0, 3); /* some nodes are in no element */
+    for (r = 0; r < rows; r++)
+      for (c = 0; c < columns; c++) {
+        int corner = r * (columns + 1) + c;
+        int square[4] = {corner, corner + 1, corner + columns + 2, corner + columns + 1};
+        int half[3] = {square[2], square[3], square[0]};
+        add_element(&m, kind == 0 ? 3 : 4, square);
+        if (kind == 0) add_element(&m, 3, half);
+      }
+    break;
+  case 2:
+    m.kind = "fan"; /* one node is in every element */
+    m.nn = count + 2;
+    for (i = 0; i < count; i++) {
+      int triangle[3] = {0, i + 1, i + 2};
+      add_element(&m, 3, triangle);
+    }
+    break;
+  default:
+    m.kind = "mixed";
+    m.nn = pick(12, 150);
+    for (i = 0; i < count; i++) {
+      size = pick(2, 8);
+      start = pick(0, (int)m.nn - 12);
+      for (j = 0; j < size; j++) nodes[j] = start + pick(0, 11); /* may repeat */
+      add_element(&m, size, nodes);
+    }
+    break;
+  }
+  return m;
+}
+
+static void check_mesh_graph(const graph *g) {
+  idx_t j, k;
+  int u;
+  for (u = 0; u < g->n; u++)
+    for (j = g->xadj[u]; j < g->xadj[u + 1]; j++) {
+      idx_t v = g->adjncy[j], back = 0;
+      if (v < 0 || v >= g->n || v == u) {
+        fail("bad neighbour in the graph of a mesh", v, u);
+        return;
+      }
+      for (k = g->xadj[v]; k < g->xadj[v + 1]; k++) back += g->adjncy[k] == u;
+      if (back != 1) {
+        fail("edges back in the graph of a mesh", back, 1);
+        return;
+      }
+    }
+}
+
+/* Every element has to be in the part of one of its nodes, or every node in the
+ * part of one of its elements. A node without elements gets -2. */
+static void check_other_side(const mesh *m, int dual, const idx_t *epart, const idx_t *npart) {
+  char *fits = NEW(char, dual ? m->nn : m->ne), *used = NEW(char, m->nn);
+  idx_t e, j, i;
+  for (e = 0; e < m->ne; e++)
+    for (j = m->eptr[e]; j < m->eptr[e + 1]; j++) {
+      idx_t n = m->eind[j];
+      used[n] = 1;
+      if (epart[e] == npart[n]) fits[dual ? n : e] = 1;
+    }
+  for (i = 0; i < (dual ? m->nn : m->ne); i++)
+    if (dual && !used[i] ? npart[i] != -2 : !fits[i]) {
+      fail("not the part of a neighbour", dual ? npart[i] : epart[i], i);
+      break;
+    }
+  free(fits);
+  free(used);
+}
+
+#define MESH_COMBINATIONS (256 * WEIGHT_KINDS)
+
+static int mesh_case(int number, int verbose) {
+  int combination = number % MESH_COMBINATIONS;
+  idx_t options[METIS_NOPTIONS], nparts, ncommon, numflag = 0, objval = -1;
+  idx_t *vwgt, *vsize = NULL, *epart, *npart;
+  int weights, dual, kway, volume = 0, contiguous = 0, rc, i;
+  mesh m;
+  graph g = {NULL, 0, NULL, NULL, NULL, 0};
+
+  seed_case(number);
+  METIS_SetDefaultOptions(options);
+  set_common(options, &combination);
+  weights = choose(&combination, WEIGHT_KINDS);
+  dual = choose(&combination, 2);
+  kway = choose(&combination, 2);
+  options[METIS_OPTION_PTYPE] = kway ? METIS_PTYPE_KWAY : METIS_PTYPE_RB;
+  if (kway) {
+    volume = choose(&combination, 2);
+    options[METIS_OPTION_OBJTYPE] = volume ? METIS_OBJTYPE_VOL : METIS_OBJTYPE_CUT;
+    contiguous = choose(&combination, 2);
+    options[METIS_OPTION_CONTIG] = contiguous;
+    options[METIS_OPTION_MINCONN] = choose(&combination, 2);
+  }
+
+  m = random_mesh();
+  g.kind = m.kind;
+  g.n = (int)(dual ? m.ne : m.nn);
+  ncommon = pick(1, 3);
+  nparts = pick(1, 12);
+  pick_weight_unit();
+  vwgt = vertex_weights(g.n, weights);
+  if (volume && one_in(2)) {
+    vsize = NEW(idx_t, g.n);
+    for (i = 0; i < g.n; i++) vsize[i] = weight_unit * pick(0, 10);
+  }
+  epart = NEW(idx_t, m.ne);
+  npart = NEW(idx_t, m.nn);
+
+  describe(dual ? "mesh dual" : "mesh nodal", number, &g, 1, nparts, weights, options, verbose);
+  rc = dual ? METIS_MeshToDual(&m.ne, &m.nn, m.eptr, m.eind, &ncommon, &numflag, &g.xadj, &g.adjncy)
+            : METIS_MeshToNodal(&m.ne, &m.nn, m.eptr, m.eind, &numflag, &g.xadj, &g.adjncy);
+  if (rc != METIS_OK) {
+    fail("unexpected return code for the graph of a mesh", rc, METIS_OK);
+    exit(1);
+  }
+  record(g.xadj, g.n + 1);
+  record(g.adjncy, (int)g.xadj[g.n]);
+  check_mesh_graph(&g);
+
+  rc = dual ? METIS_PartMeshDual(&m.ne, &m.nn, m.eptr, m.eind, vwgt, vsize, &ncommon, &nparts, NULL,
+                                 options, &objval, epart, npart)
+            : METIS_PartMeshNodal(&m.ne, &m.nn, m.eptr, m.eind, vwgt, vsize, &nparts, NULL, options,
+                                  &objval, epart, npart);
+  record_result(rc, objval, epart, (int)m.ne);
+  record_result(rc, objval, npart, (int)m.nn);
+  if (rc == METIS_OK) {
+    check_partition(&g, vsize, NULL, nparts, volume, objval, dual ? epart : npart);
+    check_other_side(&m, dual, epart, npart);
+  } else if (rc != METIS_ERROR) {
+    fail("unexpected return code", rc, METIS_ERROR);
+  }
+
+  free(vwgt);
+  free(vsize);
+  free(epart);
+  free(npart);
+  free(m.eptr);
+  free(m.eind);
+  METIS_Free(g.xadj);
+  METIS_Free(g.adjncy);
+  return rc == METIS_OK;
+}
+
+/*----------------------------------------------------------------------------
  * Inputs that crashed or hung unpatched METIS 5.2.1
  *--------------------------------------------------------------------------*/
 
@@ -670,6 +848,7 @@ static const struct {
     {32, "kway", 3, 3, UINT64_C(0x131A40E17A2A0254)},
     {32, "kway", 4, 4, UINT64_C(0xB48919CEBAC68840)},
     {32, "large", 0, 0, UINT64_C(0x63A8856A7430D9B4)},
+    {32, "mesh", 1, 4, UINT64_C(0x67C2BC8448D16A5A)},
     {32, "nodend", 1, 4, UINT64_C(0x263364D2521B1D7B)},
     {32, "recursive", 1, 32, UINT64_C(0xB790244D9B71D509)},
     {32, "regressions", 0, 0, UINT64_C(0xA20986DD987C5747)},
@@ -678,6 +857,7 @@ static const struct {
     {64, "kway", 3, 3, UINT64_C(0xCE8F9AA14C73D6AC)},
     {64, "kway", 4, 4, UINT64_C(0x2E4167574BF90A3A)},
     {64, "large", 0, 0, UINT64_C(0x63A8856A7430D9B4)},
+    {64, "mesh", 1, 4, UINT64_C(0x126B2613FCF1ED3A)},
     {64, "nodend", 1, 4, UINT64_C(0x8D0845B4BBFEFF39)},
     {64, "recursive", 1, 32, UINT64_C(0xD9591A992F72B627)},
     {64, "regressions", 0, 0, UINT64_C(0xB17E2EA80527D48A)},
@@ -707,13 +887,18 @@ int main(int argc, char **argv) {
   } else if (strcmp(mode, "large") == 0) {
     run_large();
   } else if (argc > 3 && (strcmp(mode, "kway") == 0 || strcmp(mode, "recursive") == 0 ||
-                          strcmp(mode, "nodend") == 0)) {
-    int kway = mode[0] == 'k', ordering = mode[0] == 'n';
-    size = kway ? KWAY_COMBINATIONS : ordering ? NODEND_COMBINATIONS : RECURSIVE_COMBINATIONS;
+                          strcmp(mode, "nodend") == 0 || strcmp(mode, "mesh") == 0)) {
+    int kway = mode[0] == 'k', ordering = mode[0] == 'n', meshes = mode[0] == 'm';
+    size = kway       ? KWAY_COMBINATIONS
+           : ordering ? NODEND_COMBINATIONS
+           : meshes   ? MESH_COMBINATIONS
+                      : RECURSIVE_COMBINATIONS;
     first = atoi(argv[2]);
     last = atoi(argv[3]);
     for (number = (first - 1) * size; number < last * size; number++)
-      solved += ordering ? ordering_case(number, verbose) : partition_case(kway, number, verbose);
+      solved += ordering ? ordering_case(number, verbose)
+                : meshes ? mesh_case(number, verbose)
+                         : partition_case(kway, number, verbose);
     count = (last - first + 1) * size;
     printf("%s: %d cases, %d solved, %d refused by METIS\n", mode, count, solved, count - solved);
     /* METIS may refuse to make more parts than fit, but not most of the time. */
@@ -723,7 +908,7 @@ int main(int argc, char **argv) {
     }
   } else {
     fprintf(stderr, "usage: metis_options <regressions | large>\n"
-                    "       metis_options <kway | recursive | nodend> <first round> <last round> [-v]\n");
+                    "       metis_options <kway | recursive | nodend | mesh> <first round> <last round> [-v]\n");
     return 2;
   }
   check_fingerprint(mode, first, last);

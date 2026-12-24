@@ -245,6 +245,7 @@ function(add_metis_tests target idx_width)
   endforeach()
   add_test(NAME ${target}_options_recursive COMMAND ${target}_options recursive 1 32)
   add_test(NAME ${target}_options_nodend COMMAND ${target}_options nodend 1 4)
+  add_test(NAME ${target}_options_mesh COMMAND ${target}_options mesh 1 4)
 endfunction()
 
 if(METIS_BUILD_TESTS)

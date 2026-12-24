@@ -74,6 +74,63 @@ public class NativeLibraryTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public unsafe void RawBindingsHandleMeshes()
+    {
+        // Two triangles that share the side 1-2.
+        int[] eptr = [0, 3, 6], eind = [0, 1, 2, 2, 1, 3], epart = new int[2], npart = new int[4];
+        int ne = 2, nn = 4, ncommon = 2, numflag = 0, nparts = 2, objval = 0;
+        int* xadj, adjncy;
+        fixed (int* pEptr = eptr, pEind = eind, pEpart = epart, pNpart = npart)
+        {
+            Assert.Equal(MetisStatus.Ok, MetisNative.MeshToDual(&ne, &nn, pEptr, pEind, &ncommon, &numflag, &xadj, &adjncy));
+            Assert.Equal([0, 1, 2], new ReadOnlySpan<int>(xadj, 3).ToArray());
+            Assert.Equal([1, 0], new ReadOnlySpan<int>(adjncy, 2).ToArray());
+            Assert.Equal(MetisStatus.Ok, MetisNative.Free(xadj));
+            Assert.Equal(MetisStatus.Ok, MetisNative.Free(adjncy));
+
+            Assert.Equal(MetisStatus.Ok, MetisNative.MeshToNodal(&ne, &nn, pEptr, pEind, &numflag, &xadj, &adjncy));
+            Assert.Equal([0, 2, 5, 8, 10], new ReadOnlySpan<int>(xadj, 5).ToArray());
+            Assert.Equal(MetisStatus.Ok, MetisNative.Free(xadj));
+            Assert.Equal(MetisStatus.Ok, MetisNative.Free(adjncy));
+
+            Assert.Equal(MetisStatus.Ok, MetisNative.PartMeshDual(&ne, &nn, pEptr, pEind, null, null, &ncommon, &nparts, null, null, &objval, pEpart, pNpart));
+            Assert.Equal([0, 1], epart.Order());
+            Assert.Equal(1, objval);
+
+            Assert.Equal(MetisStatus.Ok, MetisNative.PartMeshNodal(&ne, &nn, pEptr, pEind, null, null, &nparts, null, null, &objval, pEpart, pNpart));
+            Assert.Equal([0, 1], npart.Distinct().Order());
+        }
+    }
+
+    [Fact]
+    public unsafe void RawBindingsHandleMeshesWith64BitIntegers()
+    {
+        long[] eptr = [0, 3, 6], eind = [0, 1, 2, 2, 1, 3], epart = new long[2], npart = new long[4];
+        long ne = 2, nn = 4, ncommon = 2, numflag = 0, nparts = 2, objval = 0;
+        long* xadj, adjncy;
+        fixed (long* pEptr = eptr, pEind = eind, pEpart = epart, pNpart = npart)
+        {
+            Assert.Equal(MetisStatus.Ok, MetisNative.MeshToDual(&ne, &nn, pEptr, pEind, &ncommon, &numflag, &xadj, &adjncy));
+            Assert.Equal([0, 1, 2], new ReadOnlySpan<long>(xadj, 3).ToArray());
+            Assert.Equal([1, 0], new ReadOnlySpan<long>(adjncy, 2).ToArray());
+            Assert.Equal(MetisStatus.Ok, MetisNative.Free(xadj));
+            Assert.Equal(MetisStatus.Ok, MetisNative.Free(adjncy));
+
+            Assert.Equal(MetisStatus.Ok, MetisNative.MeshToNodal(&ne, &nn, pEptr, pEind, &numflag, &xadj, &adjncy));
+            Assert.Equal([0, 2, 5, 8, 10], new ReadOnlySpan<long>(xadj, 5).ToArray());
+            Assert.Equal(MetisStatus.Ok, MetisNative.Free(xadj));
+            Assert.Equal(MetisStatus.Ok, MetisNative.Free(adjncy));
+
+            Assert.Equal(MetisStatus.Ok, MetisNative.PartMeshDual(&ne, &nn, pEptr, pEind, null, null, &ncommon, &nparts, null, null, &objval, pEpart, pNpart));
+            Assert.Equal([0, 1], epart.Order());
+            Assert.Equal(1, objval);
+
+            Assert.Equal(MetisStatus.Ok, MetisNative.PartMeshNodal(&ne, &nn, pEptr, pEind, null, null, &nparts, null, null, &objval, pEpart, pNpart));
+            Assert.Equal([0, 1], npart.Distinct().Order());
+        }
+    }
+
+    [Fact]
     public void ManagedAssemblyNameDoesNotCollideWithNativeLibrary()
     {
         // Windows file names ignore case, and RID-specific publishes put both files in one folder.

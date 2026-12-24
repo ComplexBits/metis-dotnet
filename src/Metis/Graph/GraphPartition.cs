@@ -43,34 +43,39 @@ public sealed class GraphPartition
     public int[] ToArray() => (int[])_parts.Clone();
 
     /// <summary>Returns the number of vertices in each part.</summary>
-    public int[] GetPartSizes()
-    {
-        var sizes = new int[PartCount];
-        foreach (int p in _parts)
-        {
-            sizes[p]++;
-        }
-
-        return sizes;
-    }
+    public int[] GetPartSizes() => CountByPart(_parts, PartCount);
 
     /// <summary>Returns the vertices of each part, in ascending order.</summary>
-    public int[][] GetVerticesByPart()
-    {
-        var sizes = GetPartSizes();
-        var result = new int[PartCount][];
-        for (int p = 0; p < PartCount; p++)
-        {
-            result[p] = new int[sizes[p]];
-        }
+    public int[][] GetVerticesByPart() => GroupByPart(_parts, PartCount);
 
-        var fill = new int[PartCount];
-        for (int v = 0; v < _parts.Length; v++)
+    /// <summary>The positions in <paramref name="parts"/> of each part. Negative numbers are in no part.</summary>
+    internal static int[][] GroupByPart(int[] parts, int partCount)
+    {
+        var result = Array.ConvertAll(CountByPart(parts, partCount), size => new int[size]);
+        var fill = new int[partCount];
+        for (int i = 0; i < parts.Length; i++)
         {
-            int p = _parts[v];
-            result[p][fill[p]++] = v;
+            int p = parts[i];
+            if (p >= 0)
+            {
+                result[p][fill[p]++] = i;
+            }
         }
 
         return result;
+    }
+
+    private static int[] CountByPart(int[] parts, int partCount)
+    {
+        var sizes = new int[partCount];
+        foreach (int p in parts)
+        {
+            if (p >= 0)
+            {
+                sizes[p]++;
+            }
+        }
+
+        return sizes;
     }
 }
