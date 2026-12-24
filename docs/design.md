@@ -64,6 +64,12 @@ Why the library is built the way it is. The [README](../README.md) explains how 
   and edges in both directions, but METIS allows one. With the sum, the edge cut is the total weight of the
   QuikGraph edges between parts. `MetisGraphBuilder` instead treats a repeated edge as the same edge.
 - **QuikGraph: self-loops are left out, not rejected.** QuikGraph allows them and no partition can cut them.
+- **Math.NET: the graph has an edge where the matrix or its transpose has a nonzero.** METIS needs a symmetric
+  graph, and this is the usual one for a matrix that is not symmetric. Two nonzeros of the same edge with
+  different weights are an error rather than a sum, which would double all weights of a symmetric matrix.
+- **Math.NET: `Reorder` builds a new matrix.** Math.NET's `PermuteRows` and `PermuteColumns` go through every
+  entry, also the zeros. For a sparse matrix with 3600 rows they took a second, and `Reorder` less than a
+  millisecond.
 
 ## Native library
 

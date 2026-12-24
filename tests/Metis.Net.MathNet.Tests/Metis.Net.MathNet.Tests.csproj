@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFrameworks>net8.0;net10.0</TargetFrameworks>
+    <OutputType>Exe</OutputType>
+    <IsTestProject>true</IsTestProject>
+    <RootNamespace>Metis.Tests</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" Version="4.0.4" />
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <!-- The project in src/, or its package. See Directory.Build.props in the folder above. -->
+  <ItemGroup Condition="'$(MetisPackageVersion)' == ''">
+    <ProjectReference Include="$(RepoRoot)src/Metis.Net.MathNet/Metis.Net.MathNet.csproj" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(MetisPackageVersion)' != ''">
+    <PackageReference Include="Metis.Net.MathNet" Version="[$(MetisPackageVersion)]" />
+  </ItemGroup>
+
+</Project>
