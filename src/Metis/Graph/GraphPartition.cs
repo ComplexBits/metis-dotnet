@@ -5,11 +5,12 @@ public sealed class GraphPartition
 {
     private readonly int[] _parts;
 
-    internal GraphPartition(int partCount, long objectiveValue, long edgeCut, int[] parts)
+    internal GraphPartition(int partCount, long objectiveValue, long edgeCut, int seed, int[] parts)
     {
         PartCount = partCount;
         ObjectiveValue = objectiveValue;
         EdgeCut = edgeCut;
+        Seed = seed;
         _parts = parts;
     }
 
@@ -24,6 +25,13 @@ public sealed class GraphPartition
 
     /// <summary>Total weight of the edges whose ends are in different parts.</summary>
     public long EdgeCut { get; }
+
+    /// <summary>
+    /// The seed that gave this partition: <see cref="PartitionOptions.Seed"/>, or the METIS default if it was not
+    /// set. After trying many seeds with <see cref="MetisGraph.PartitionKwayBestOf"/> or
+    /// <see cref="MetisGraph.PartitionRecursiveBestOf"/>, it is the one that won.
+    /// </summary>
+    public int Seed { get; }
 
     /// <summary>The part of each vertex, a number from 0 to <see cref="PartCount"/> - 1.</summary>
     public ReadOnlySpan<int> Parts => _parts;

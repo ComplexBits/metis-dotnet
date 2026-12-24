@@ -3,18 +3,22 @@ namespace Metis;
 /// <summary>Calls the METIS bindings for <see cref="MetisGraph"/>.</summary>
 internal static class MetisCalls
 {
+    /// <summary>The seed METIS uses when none is given (<c>InitRandom</c> in its <c>util.c</c>).</summary>
+    internal const int DefaultSeed = 4321;
+
     public static GraphPartition Partition(MetisGraph graph, int partCount, PartitionOptions? options, bool kway)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(partCount, 1);
         int n = graph.VertexCount;
         int ncon = graph.ConstraintCount;
         ValidatePartitionOptions(options, partCount, ncon, kway);
+        int seed = options?.Seed ?? DefaultSeed;
         var part = new int[n];
 
         // METIS has nothing to do here, and some versions mishandle these cases.
         if (n == 0 || partCount == 1)
         {
-            return new GraphPartition(partCount, 0, 0, part);
+            return new GraphPartition(partCount, 0, 0, seed, part);
         }
 
         Span<int> opts = stackalloc int[MetisNative.NOptions];
@@ -60,7 +64,7 @@ internal static class MetisCalls
         }
 
         MetisException.ThrowIfFailed(status, kway ? "METIS_PartGraphKway" : "METIS_PartGraphRecursive");
-        return new GraphPartition(partCount, objval, graph.ComputeEdgeCut(part), part);
+        return new GraphPartition(partCount, objval, graph.ComputeEdgeCut(part), seed, part);
     }
 
     public static GraphOrdering NodeND(MetisGraph graph, OrderingOptions? options)

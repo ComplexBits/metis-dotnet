@@ -94,6 +94,27 @@ var partition = graph.PartitionKway(8, new PartitionOptions
 });
 ```
 
+### Try many seeds
+
+The result of METIS depends on the seed, and one seed can cut noticeably fewer edges than another.
+`PartitionKwayBestOf` and `PartitionRecursiveBestOf` try many seeds, use all processors, and return the best
+partition:
+
+```csharp
+GraphPartition best = graph.PartitionKwayBestOf(partCount: 8, seedCount: 100);
+
+// The seed that won gives the same partition again, without the search.
+GraphPartition again = graph.PartitionKway(8, new PartitionOptions { Seed = best.Seed });
+```
+
+The best partition is the one with the lowest cut (or communication volume) among those within the imbalance
+tolerance. The result does not depend on the number of processors. Pass `PartitionOptions` to set other
+options, and `ParallelOptions` to use fewer threads or to cancel.
+
+`PartitionOptions.Attempts` also makes METIS try several times, but on one thread. For recursive bisection it
+repeats every bisection instead of the whole partitioning, which often helps more for the same work, so
+combine the two: `graph.PartitionRecursiveBestOf(8, seedCount: 20, new PartitionOptions { Attempts = 5 })`.
+
 ## Fill-reducing ordering
 
 `ComputeOrdering` runs METIS nested dissection on the graph of a sparse symmetric matrix:
