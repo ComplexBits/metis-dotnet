@@ -1,5 +1,6 @@
-# Builds the native METIS libraries, packs the single Metis.Net NuGet package with all of them, and runs
-# the tests and the samples with that package on every supported OS and architecture.
+# Builds the native METIS libraries, packs the Metis.Net NuGet package with all of them and the other
+# packages in src/, and runs the tests and the samples with those packages on every supported OS and
+# architecture.
 # publish.yml calls this workflow for releases, passing the version from the git tag.
 name: CI
 
@@ -85,21 +86,29 @@ jobs:
         run: find artifacts/native -type f | sort
 
       - name: Test against the project build (linux-x64)
-        run: >
-          dotnet test --project tests/Metis.Tests/Metis.Tests.csproj
-          --configuration Release
-          -p:MetisNativeRuntimesDir=${{ github.workspace }}/artifacts/native/runtimes/
+        run: |
+          for project in tests/*.Tests/*.csproj; do
+            echo "::group::$project"
+            dotnet test --project "$project" --configuration Release \
+              -p:MetisNativeRuntimesDir=${{ github.workspace }}/artifacts/native/runtimes/
+            echo "::endgroup::"
+          done
 
       - name: Pack
-        run: >
-          dotnet pack src/Metis/Metis.csproj
-          --configuration Release
-          --output artifacts/packages
-          -p:Version=${{ steps.version.outputs.version }}
-          -p:MetisNativeRuntimesDir=${{ github.workspace }}/artifacts/native/runtimes/
+        run: |
+          for project in src/*/*.csproj; do
+            dotnet pack "$project" --configuration Release --output artifacts/packages \
+              -p:Version=${{ steps.version.outputs.version }} \
+              -p:MetisNativeRuntimesDir=${{ github.workspace }}/artifacts/native/runtimes/
+          done
 
       - name: Check the package contents
-        run: eng/verify-package.sh artifacts/packages/Metis.Net.${{ steps.version.outputs.version }}.nupkg
+        run: |
+          for package in artifacts/packages/*.nupkg; do
+            echo "::group::$package"
+            eng/verify-package.sh "$package"
+            echo "::endgroup::"
+          done
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -155,18 +164,21 @@ jobs:
             "build/bin/${name}_smoke" "staging/runtimes/${{ matrix.rid }}/native/lib$name.dylib"
           done
 
-      - name: Download the package
+      - name: Download the packages
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: nuget-packages
           path: artifacts/packages
 
-      - name: Test the package (net8.0 and net10.0)
+      - name: Test the packages (net8.0 and net10.0)
         shell: bash
-        run: >
-          dotnet test --project tests/Metis.Tests/Metis.Tests.csproj
-          --configuration Release
-          -p:MetisPackageVersion=${{ needs.pack.outputs.version }}
+        run: |
+          for project in tests/*.Tests/*.csproj; do
+            echo "::group::$project"
+            dotnet test --project "$project" --configuration Release \
+              -p:MetisPackageVersion=${{ needs.pack.outputs.version }}
+            echo "::endgroup::"
+          done
 
       - name: Run the samples with the package
         shell: bash

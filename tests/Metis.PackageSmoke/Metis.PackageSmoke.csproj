@@ -11,9 +11,6 @@
     <OutputType>Exe</OutputType>
     <TargetFramework>net10.0</TargetFramework>
     <SelfContained>false</SelfContained>
-    <MetisPackageSource Condition="'$(MetisPackageSource)' == ''">$(RepoRoot)artifacts/packages</MetisPackageSource>
-    <RestoreAdditionalProjectSources>$(MetisPackageSource)</RestoreAdditionalProjectSources>
-    <RestorePackagesPath>$(RepoRoot)artifacts/test-packages</RestorePackagesPath>
   </PropertyGroup>
 
   <ItemGroup Condition="'$(MetisPackageVersion)' != ''">
