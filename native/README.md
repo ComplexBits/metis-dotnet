@@ -5,14 +5,19 @@ This folder builds [METIS](https://github.com/KarypisLab/METIS) and
 platform for the metis-dotnet NuGet package: `metis` with 32-bit integers and
 `metis64` with 64-bit integers.
 
-| RID           | Files                                 | Built on                                  |
-|---------------|---------------------------------------|-------------------------------------------|
-| `win-x64`     | `metis.dll`, `metis64.dll`            | `windows-2022`, MSVC, static CRT          |
-| `win-arm64`   | `metis.dll`, `metis64.dll`            | `windows-11-arm`, MSVC, static CRT        |
-| `linux-x64`   | `libmetis.so`, `libmetis64.so`        | `manylinux_2_28` container (glibc 2.28+)  |
-| `linux-arm64` | `libmetis.so`, `libmetis64.so`        | `manylinux_2_28` container (glibc 2.28+)  |
-| `osx-x64`     | `libmetis.dylib`, `libmetis64.dylib`  | `macos-15-intel`, macOS 11.0+             |
-| `osx-arm64`   | `libmetis.dylib`, `libmetis64.dylib`  | `macos-15-intel`, macOS 11.0+             |
+| RID                | Files                                 | Built on                                  |
+|--------------------|---------------------------------------|-------------------------------------------|
+| `win-x64`          | `metis.dll`, `metis64.dll`            | `windows-2022`, MSVC, static CRT          |
+| `win-arm64`        | `metis.dll`, `metis64.dll`            | `windows-11-arm`, MSVC, static CRT        |
+| `linux-x64`        | `libmetis.so`, `libmetis64.so`        | `manylinux_2_28` container (glibc 2.28+)  |
+| `linux-arm64`      | `libmetis.so`, `libmetis64.so`        | `manylinux_2_28` container (glibc 2.28+)  |
+| `linux-musl-x64`   | `libmetis.so`, `libmetis64.so`        | `musllinux_1_2` container (musl 1.2.2+)   |
+| `linux-musl-arm64` | `libmetis.so`, `libmetis64.so`        | `musllinux_1_2` container (musl 1.2.2+)   |
+| `osx-x64`          | `libmetis.dylib`, `libmetis64.dylib`  | `macos-15-intel`, macOS 11.0+             |
+| `osx-arm64`        | `libmetis.dylib`, `libmetis64.dylib`  | `macos-15-intel`, macOS 11.0+             |
+
+The `linux-musl` libraries are for Alpine Linux, which has musl as its C library.
+A library built for glibc does not load there.
 
 GKlib is linked into each library statically, and only the 13 `METIS_*` API
 functions from `metis.h` are exported, so `[LibraryImport("metis")]` and
@@ -101,7 +106,7 @@ reproducibility.
 
 ## Same results on every platform
 
-The same call with the same seed gives the same result on all six RIDs. Two
+The same call with the same seed gives the same result on all eight RIDs. Two
 things made results differ before:
 
 - **Random numbers.** The C library's `rand()` differs per platform, and on
@@ -156,12 +161,18 @@ cmake --install native/build --config Release --component runtime --prefix nativ
 
 ## CI
 
-`.github/workflows/native.yml` builds all six RIDs. `ci.yml` calls it on every
+`.github/workflows/native.yml` builds all eight RIDs. `ci.yml` calls it on every
 push to `main` and every pull request, and it can be started by hand. Each job
 uploads an artifact named `native-<rid>` laid out as
 `runtimes/<rid>/native/<files>` plus `licenses/`, ready to merge into the
 package. A separate job runs the tests with AddressSanitizer and
 UndefinedBehaviorSanitizer, and uploads nothing.
+
+GitHub's own actions do not run in Alpine containers on arm64. So the `linux-musl`
+jobs, here and in `ci.yml`, run on the host and only run their scripts in the
+container. musl has no symbol versions that show how old a musl a library works
+with, so CI also runs the smoke test on Alpine 3.13, the oldest that .NET 8
+runs on.
 
 GitHub often has no free Mac, above all no arm64 one. So a single job on an
 Intel Mac builds both macOS RIDs as universal binaries, splits them and uploads

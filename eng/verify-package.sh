@@ -32,6 +32,10 @@ required_in_metis_net=(
   runtimes/linux-x64/native/libmetis64.so
   runtimes/linux-arm64/native/libmetis.so
   runtimes/linux-arm64/native/libmetis64.so
+  runtimes/linux-musl-x64/native/libmetis.so
+  runtimes/linux-musl-x64/native/libmetis64.so
+  runtimes/linux-musl-arm64/native/libmetis.so
+  runtimes/linux-musl-arm64/native/libmetis64.so
   runtimes/osx-x64/native/libmetis.dylib
   runtimes/osx-x64/native/libmetis64.dylib
   runtimes/osx-arm64/native/libmetis.dylib

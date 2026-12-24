@@ -52,7 +52,7 @@ The same seed now gives the same result on every platform. Because of this, resu
   <!-- NuGet package metadata of the main package. -->
   <PropertyGroup Condition="'$(IsMetisPackageProject)' == 'true'">
     <PackageId>Metis.Net</PackageId>
-    <Description>Unofficial .NET bindings for METIS, the serial graph partitioning and fill-reducing matrix ordering library from the Karypis Lab. Ships native METIS builds with 32-bit and 64-bit integers for Windows, Linux and macOS (x64 and arm64), and a friendly API that builds CSR graphs from adjacency lists.</Description>
+    <Description>Unofficial .NET bindings for METIS, the serial graph partitioning and fill-reducing matrix ordering library from the Karypis Lab. Ships native METIS builds with 32-bit and 64-bit integers for Windows, Linux (including Alpine) and macOS (x64 and arm64), and a friendly API that builds CSR graphs from adjacency lists.</Description>
     <PackageTags>metis;graph;partitioning;graph-partitioning;mesh;nested-dissection;fill-reducing;ordering;sparse;csr</PackageTags>
   </PropertyGroup>
 
@@ -87,15 +87,6 @@ The same seed now gives the same result on every platform. Because of this, resu
   <PropertyGroup>
     <MetisNativeRuntimesDir Condition="'$(MetisNativeRuntimesDir)' == ''">$(RepoRoot)runtimes/</MetisNativeRuntimesDir>
     <MetisNativeRuntimesDir>$([MSBuild]::EnsureTrailingSlash('$(MetisNativeRuntimesDir)'))</MetisNativeRuntimesDir>
-  </PropertyGroup>
-
-  <!-- The RID of the machine doing the build, used to copy the matching native libraries next to local builds. -->
-  <PropertyGroup>
-    <_MetisHostOS Condition="$([MSBuild]::IsOSPlatform('Windows'))">win</_MetisHostOS>
-    <_MetisHostOS Condition="$([MSBuild]::IsOSPlatform('Linux'))">linux</_MetisHostOS>
-    <_MetisHostOS Condition="$([MSBuild]::IsOSPlatform('OSX'))">osx</_MetisHostOS>
-    <_MetisHostArch>$([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture)</_MetisHostArch>
-    <MetisHostRid Condition="'$(MetisHostRid)' == ''">$(_MetisHostOS)-$(_MetisHostArch.ToLowerInvariant())</MetisHostRid>
   </PropertyGroup>
 
 </Project>
