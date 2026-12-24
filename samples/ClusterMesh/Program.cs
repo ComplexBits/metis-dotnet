@@ -349,7 +349,9 @@ string Draw()
                 foreach (Triangle triangle in shade)
                 {
                     var (a, b, c) = (Position(triangle.A), Position(triangle.B), Position(triangle.C));
-                    svg.Append($"M{a.X},{a.Y}l{b.X - a.X},{b.Y - a.Y},{c.X - b.X},{c.Y - b.Y}z");
+
+                    // SVG needs a hyphen as the minus sign, whatever the language of the computer.
+                    svg.Append(CultureInfo.InvariantCulture, $"M{a.X},{a.Y}l{b.X - a.X},{b.Y - a.Y},{c.X - b.X},{c.Y - b.Y}z");
                 }
 
                 svg.AppendLine("'/>");
