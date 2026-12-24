@@ -27,6 +27,9 @@ if(METISNET_GLIBC)
   list(APPEND _stock_generators 1)
 elseif(WIN32)
   list(APPEND _stock_generators 2)
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  target_compile_options(gklib_stock PUBLIC
+    -include "${CMAKE_CURRENT_SOURCE_DIR}/restore_signals.h")
 endif()
 
 foreach(_target IN ITEMS metis metis64)

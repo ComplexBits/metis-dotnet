@@ -51,7 +51,8 @@ functions from `metis.h` are exported, so `[LibraryImport("metis")]` and
   against the C library's `rand()` on Linux with glibc and on Windows.
 - `test/stock/`: builds METIS and GKlib without our patches and shim, and checks
   that they give the same results as our libraries with the generator of that
-  build.
+  build. With musl they need one change, because METIS cannot recover from more
+  than one internal error there (see `restore_signals.h`).
 - `licenses/`: copies of the upstream license files, shipped in the package.
   CI checks that they match the pinned submodules.
 
