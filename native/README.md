@@ -28,8 +28,11 @@ functions from `metis.h` are exported, so `[LibraryImport("metis")]` and
 - `external/METIS`, `external/GKlib`: upstream source, pinned as git
   submodules. METIS is a development version 44 commits after the 5.2.1 release.
   It still reports itself as 5.2.1, but numbers its options differently.
-- `patches/`: fixes for METIS bugs, applied by CMake to copies in the build
-  directory. The submodules stay as upstream published them.
+- `patches/`: fixes for METIS bugs and the option for the random number
+  generator, applied by CMake to copies in the build directory. The submodules
+  stay as upstream published them.
+- `src/`: thread-local versions of the C library functions that GKlib shares with
+  the whole process, and the random number generators.
 - `CMakeLists.txt`: the build. GKlib is built with its own CMake project as a
   static archive. METIS's CMake project is not used, because its
   `conf/gkbuild.cmake` adds `-march=native` (the binary would only run on CPUs
@@ -44,6 +47,12 @@ functions from `metis.h` are exported, so `[LibraryImport("metis")]` and
   results. In `metis64`, half of the cases have weights that do not fit in 32
   bits. It also compares all results with recorded fingerprints, so it fails if
   a platform gives other results than the rest.
+- `test/random.c`: checks the random number generators against known numbers, and
+  against the C library's `rand()` on Linux with glibc and on Windows.
+- `test/stock/`: builds METIS and GKlib without our patches and shim, and checks
+  that they give the same results as our libraries with the generator of that
+  build. With musl they need one change, because METIS cannot recover from more
+  than one internal error there (see `restore_signals.h`).
 - `licenses/`: copies of the upstream license files, shipped in the package.
   CI checks that they match the pinned submodules.
 
@@ -72,7 +81,8 @@ one section per function, so only the code METIS calls ends up in the libraries:
 - `src/getopt.c` and `src/gkregex.c` (LGPL-2.1-or-later) **do not ship**. CI
   fails if any of their symbols appear in a library.
 - The Mersenne Twister in `src/random.c` (BSD-3-Clause) is **not compiled**,
-  because `GKRAND` is off.
+  because `GKRAND` is off. `src/metis_random.c` has our own version of it. Only
+  a test compiles GKlib's.
 
 ## Thread safety: signals and random numbers
 
@@ -96,7 +106,8 @@ process-wide and so shared with the .NET runtime and every other thread:
 `signal()`, `raise()`, `rand()` or `srand()`, directly or through GKlib's
 `RandomInRange()` macro. CMake finds them; today these are GKlib's `error.c`,
 `random.c`, `gk_util.c` and `csr.c`, and METIS's `meshpart.c`. The header
-redirects those calls to thread-local versions in `src/gklib_shim.c`. Errors
+redirects those calls to thread-local versions in `src/gklib_shim.c` and
+`src/metis_random.c`. Errors
 still unwind to the METIS function and come back as error codes. Seeded calls
 are reproducible on any thread, and the process's signal handlers and `rand()`
 sequence are never touched. The upstream files that use the shim are not edited.
@@ -111,7 +122,8 @@ things made results differ before:
 
 - **Random numbers.** The C library's `rand()` differs per platform, and on
   Windows it only returns 15 bits. The shim's generator is splitmix64 and always
-  returns 31 bits. That is also why results do not match other METIS builds.
+  returns 31 bits. That is also why results do not match other METIS builds,
+  unless an option picks their generator (see below).
 - **Fused multiply-add.** On arm64, GCC and Clang turn `a*b+c` into one
   instruction that rounds once instead of twice. METIS compares such numbers to
   balance parts, so it made other choices than on x64. `CMakeLists.txt` turns
@@ -129,10 +141,56 @@ because C leaves them to the platform:
   last digit may differ. METIS rounds the result to `float`, which hides that
   except in about one of 25 million combinations of `UFACTOR` and part count.
 
+## Results of other METIS builds
+
+`0005-random-generator-option.patch` adds an option in slot 39 of the options
+array, the last one, which METIS does not use. It picks the generator for one
+call. The .NET API has it as `RandomGenerator`.
+
+| Value | Generator | Gives the random numbers of |
+|-------|-----------|-----------------------------|
+| -1, 0 | splitmix64 | only this build |
+| 1 | the additive feedback generator of glibc | METIS built on Linux with glibc |
+| 2 | the 15-bit linear congruential generator of the Windows C runtime | METIS built on Windows |
+| 3 | MT19937-64 | METIS built with `GKRAND` |
+
+They are written from descriptions of the algorithms, keep their state per
+thread like the default one, and give the same numbers on every platform.
+
+With the right generator, results are the same as those of other builds for the
+same graph and options. The tests in `test/stock` check this in CI with METIS from
+the submodule, for about 1900 small graphs, 768 small meshes and a large graph. By
+hand, we also compared 1376 calls on linux-x64, on graphs of up to 55,476 vertices:
+
+| Other build, with a 32-bit `idx_t` | Calls with another result |
+|------------------------------------|---------------------------|
+| METIS from the submodule, unmodified, with glibc's `rand()` or with `GKRAND` | 0 |
+| METIS 5.2.1, compiled from the release tag | 0 |
+| METIS 5.2.1 from conda-forge (`linux-64`) | 0 |
+| METIS from the submodule with `-march=native`, on a CPU with FMA | 153 |
+| METIS 5.1.0 from Ubuntu | 1374 |
+
+What makes results differ even with the right generator:
+
+- **METIS 5.1.0.** Version 5.2 changed how METIS visits and matches vertices when it
+  makes a graph smaller.
+- **Fused multiply-add**, as described above. METIS's own build scripts use
+  `-march=native` with GCC, and compilers for arm64 normally fuse too.
+- **A 64-bit `idx_t` with a GKlib from before June 2026.** It took two random
+  numbers where newer versions take one, so `metis64` gives the results of newer
+  versions only.
+- **The inputs that our fixes are for** (see below).
+- **`ndmetis`** does not use the default options of `METIS_NodeND`. Set
+  `MetisOption.IPType` to `MetisInitialPartitioning.Node` to get its results.
+- **GKlib's `GKRAND` option had no effect in CMake builds before June 2026.** Such
+  builds use the C library's generator.
+
+There is no generator for the `rand()` of macOS and of musl.
+
 ## Fixes to METIS
 
 METIS crashes, never returns or gives bad results on some valid inputs. In
-.NET, a crash takes the whole process down. Each file in `patches/` explains one bug and its fix:
+.NET, a crash takes the whole process down. The first four files in `patches/` each explain one bug and its fix:
 
 | Patch | Without it |
 |-------|------------|

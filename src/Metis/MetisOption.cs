@@ -49,7 +49,7 @@ public enum MetisOption
     /// <summary>Number of different partitionings to compute; the best one is returned (<c>METIS_OPTION_NCUTS</c>).</summary>
     NCuts = 8,
 
-    /// <summary>Seed for the random number generator (<c>METIS_OPTION_SEED</c>).</summary>
+    /// <summary>Seed for the <see cref="RandomGenerator"/> (<c>METIS_OPTION_SEED</c>).</summary>
     Seed = 9,
 
     /// <summary>Use on-disk storage for coarser graphs (<c>METIS_OPTION_ONDISK</c>).</summary>
@@ -96,4 +96,10 @@ public enum MetisOption
 
     /// <summary>Has no effect: METIS defines this slot but never reads it (<c>METIS_OPTION_FAST</c>).</summary>
     Fast = 22,
+
+    /// <summary>
+    /// Random number generator, a <see cref="MetisRandomGenerator"/>. METIS itself has no such option. This
+    /// package adds it in the last slot, which other builds of METIS ignore.
+    /// </summary>
+    RandomGenerator = 39,
 }

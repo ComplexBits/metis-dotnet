@@ -33,9 +33,20 @@ public sealed record PartitionOptions
     /// package keeps its random number state per thread, so results are reproducible even while other
     /// METIS calls run concurrently. The same seed also gives the same result on every platform, except
     /// in rare cases when parts may weigh more than twice their target. Results can change with a new
-    /// version of this package, and they are not expected to match other METIS builds bit for bit.
+    /// version of this package. They differ from those of other METIS builds, unless
+    /// <see cref="RandomGenerator"/> is set to the generator of that build.
     /// </remarks>
     public int? Seed { get; init; }
+
+    /// <summary>
+    /// Random number generator (default <see cref="MetisRandomGenerator.SplitMix64"/>). Set it to reproduce the
+    /// results of another METIS build. <see cref="MetisRandomGenerator"/> says when they are the same.
+    /// </summary>
+    /// <remarks>
+    /// The order of the neighbours counts too. <c>MetisGraph.FromCsr</c> keeps it, and the other ways to
+    /// create a graph sort the neighbours.
+    /// </remarks>
+    public MetisRandomGenerator? RandomGenerator { get; init; }
 
     /// <summary>Number of refinement iterations at each level (METIS <c>niter</c>, default 10).</summary>
     public int? Iterations { get; init; }
@@ -92,6 +103,13 @@ public sealed record OrderingOptions
     /// <summary>Seed for the random number generator, for reproducible results.</summary>
     /// <remarks>See <see cref="PartitionOptions.Seed"/>.</remarks>
     public int? Seed { get; init; }
+
+    /// <summary>
+    /// Random number generator (default <see cref="MetisRandomGenerator.SplitMix64"/>). Set it to reproduce the
+    /// results of another METIS build.
+    /// </summary>
+    /// <remarks>See <see cref="PartitionOptions.RandomGenerator"/>.</remarks>
+    public MetisRandomGenerator? RandomGenerator { get; init; }
 
     /// <summary>Number of refinement iterations at each level (METIS <c>niter</c>, default 10).</summary>
     public int? Iterations { get; init; }

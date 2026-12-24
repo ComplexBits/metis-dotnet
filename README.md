@@ -115,6 +115,39 @@ options, and `ParallelOptions` to use fewer threads or to cancel.
 repeats every bisection instead of the whole partitioning, which often helps more for the same work, so
 combine the two: `graph.PartitionRecursiveBestOf(8, seedCount: 20, new PartitionOptions { Attempts = 5 })`.
 
+### Get the results of another METIS build
+
+METIS normally uses the random numbers of the C library, so its results differ between platforms. This package
+has its own generator, so its results also differ from those of `gpmetis` or of a C program that uses METIS.
+To get the same results, pick the generator of the other build. This works on every platform:
+
+```csharp
+// The same parts as "gpmetis -seed=42 my.graph 8" on Linux.
+var graph = MetisGraph.FromCsr(xadj, adjncy);
+var partition = graph.PartitionKway(8, new PartitionOptions
+{
+    Seed = 42,
+    RandomGenerator = MetisRandomGenerator.Glibc,
+});
+```
+
+| `RandomGenerator` | The other METIS build |
+| --- | --- |
+| `SplitMix64` | None, this is the default of this package |
+| `Glibc` | Built on Linux, except on Alpine |
+| `WindowsCrt` | Built on Windows |
+| `GKlib` | Built with GKlib's own generator (`GKRAND`), on any platform |
+
+- The other build has to be METIS 5.2.1 or later. METIS 5.1.0, which Ubuntu, Homebrew and PyMetis still have,
+  uses other algorithms, so no generator gives its results.
+- Use `FromCsr`, because the order of the neighbours counts. The other methods sort them.
+- `PartitionDual` and `PartitionNodal` take the option too, and give the same parts as `mpmetis`.
+- If the other build uses fused multiply-add instructions, some results still differ. Builds for arm64 normally
+  do, and so do builds with `-march=native`, the default when you compile METIS yourself with GCC.
+
+[native/README.md](https://github.com/ComplexBits/metis-dotnet/tree/main/native#results-of-other-metis-builds)
+has the details.
+
 ## Partition a mesh
 
 METIS can also split a finite element mesh. Describe it as a list of elements, where entry `i` lists the nodes

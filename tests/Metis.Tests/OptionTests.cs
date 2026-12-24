@@ -35,6 +35,10 @@ public class OptionTests
         (MetisOption.OnDisk, 0),
         (MetisOption.OnDisk, 1),
         (MetisOption.DbgLvl, (int)MetisDebugLevel.None),
+        (MetisOption.RandomGenerator, (int)MetisRandomGenerator.SplitMix64),
+        (MetisOption.RandomGenerator, (int)MetisRandomGenerator.Glibc),
+        (MetisOption.RandomGenerator, (int)MetisRandomGenerator.WindowsCrt),
+        (MetisOption.RandomGenerator, (int)MetisRandomGenerator.GKlib),
 
         // METIS has these slots, but its graph functions never read them.
         (MetisOption.PType, (int)MetisPartitionType.Rb),
@@ -100,6 +104,7 @@ public class OptionTests
         (MetisOption.NIter, 0),
         (MetisOption.UFactor, 0),
         (MetisOption.Numbering, 2),
+        (MetisOption.RandomGenerator, 4),
     ];
 
     public static TheoryData<IndexWidth, MetisFunction, MetisOption, int> Supported => Cases(new()
@@ -192,6 +197,7 @@ public class OptionTests
             new() { UFactor = 0 },
             new() { Iterations = 0 },
             new() { Attempts = 0 },
+            new() { RandomGenerator = (MetisRandomGenerator)4 },
             new() { Coarsening = (MetisCoarsening)2 },
             new() { TargetPartWeights = [0.5f, 0.4f] },
             new() { TargetPartWeights = [1f, 0f] },
@@ -216,6 +222,7 @@ public class OptionTests
             new() { UFactor = 0 },
             new() { Iterations = 0 },
             new() { SeparatorAttempts = 0 },
+            new() { RandomGenerator = (MetisRandomGenerator)4 },
             new() { Coarsening = (MetisCoarsening)2 },
             new() { Refinement = MetisRefinement.Fm },
         ];

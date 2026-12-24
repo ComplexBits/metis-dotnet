@@ -3,6 +3,7 @@
  *
  * Usage: metis_options <regressions | large>
  *        metis_options <kway | recursive | nodend | mesh> <first round> <last round> [-v]
+ *        metis_options compat <generator> [-v]
  *
  * One round runs every combination of the on/off and enum options once. Each
  * case also draws a graph, weights, a part count and the numeric options from a
@@ -13,6 +14,10 @@
  * cases have weights that do not fit in 32 bits.
  *
  * "large" runs METIS a few times on a graph with more than 32768 vertices.
+ *
+ * "compat" runs a part of these cases with one of the generators of other METIS
+ * builds (src/metis_random.h). test/stock builds this file with METIS as upstream
+ * publishes it, which must give the same results.
  *
  * The same seed has to give the same result on every platform, so every run
  * also compares a fingerprint of all its results with the one in recorded[].
@@ -28,12 +33,16 @@
 
 #include <metis.h>
 
+#include "metis_random.h"
+
 /*----------------------------------------------------------------------------
  * Small helpers
  *--------------------------------------------------------------------------*/
 
 static uint64_t rng;
 static idx_t weight_unit; /* every weight of a case is a multiple of this */
+static idx_t generator = -1; /* of METIS, not of the cases */
+static int compat;           /* leave out what METIS cannot do without the patches */
 
 static void seed_case(int number) {
   rng = UINT64_C(0x9E3779B97F4A7C15) * ((uint64_t)number + 1);
@@ -56,7 +65,7 @@ static int one_in(int n) { return pick(1, n) == 1; }
  * case add up to less than 2^22 units. */
 static void pick_weight_unit(void) {
 #if IDXTYPEWIDTH == 64
-  if (one_in(2)) {
+  if (!compat && one_in(2)) {
     weight_unit = (idx_t)1 << pick(20, 40);
     weight_unit += pick(0, 1 << 20);
   }
@@ -73,6 +82,11 @@ static void *allocate(size_t count, size_t size) {
 }
 
 #define NEW(type, count) ((type *)allocate((size_t)(count), sizeof(type)))
+
+static void set_default_options(idx_t *options) {
+  METIS_SetDefaultOptions(options);
+  options[METISNET_OPTION_RANDOM] = generator;
+}
 
 /* FNV-1a over everything METIS returned, one number at a time. */
 static uint64_t fingerprint = UINT64_C(0xCBF29CE484222325);
@@ -364,7 +378,7 @@ static int partition_case(int kway, int number, int verbose) {
   graph g;
 
   seed_case(number);
-  METIS_SetDefaultOptions(options);
+  set_default_options(options);
   set_common(options, &combination);
   weights = choose(&combination, WEIGHT_KINDS);
   ncon = choose(&combination, 2) ? pick(2, 4) : 1;
@@ -380,6 +394,7 @@ static int partition_case(int kway, int number, int verbose) {
     options[METIS_OPTION_IPTYPE] = choose(&combination, 2) ? METIS_IPTYPE_RANDOM : METIS_IPTYPE_GROW;
   }
   if (one_in(2)) options[METIS_OPTION_NCUTS] = pick(1, 4);
+  if (compat) contiguous = options[METIS_OPTION_CONTIG] = 0; /* fails if a part gets empty */
 
   g = random_graph(150);
   nvtxs = g.n;
@@ -435,7 +450,7 @@ static int ordering_case(int number, int verbose) {
   graph g;
 
   seed_case(number);
-  METIS_SetDefaultOptions(options);
+  set_default_options(options);
   set_common(options, &combination);
   weights = choose(&combination, WEIGHT_KINDS);
   options[METIS_OPTION_IPTYPE] = choose(&combination, 2) ? METIS_IPTYPE_NODE : METIS_IPTYPE_EDGE;
@@ -444,6 +459,11 @@ static int ordering_case(int number, int verbose) {
   options[METIS_OPTION_CCORDER] = choose(&combination, 2);
   options[METIS_OPTION_PFACTOR] = choose(&combination, 2) ? pick(1, 60) : 0;
   if (one_in(2)) options[METIS_OPTION_NSEPS] = pick(1, 4);
+  if (compat) {
+    options[METIS_OPTION_DROPEDGES] = 0;
+    options[METIS_OPTION_UFACTOR] = -1;
+    if (weights == WEIGHTS_UNEVEN) weights = WEIGHTS_EVEN;
+  }
 
   /* METIS only dissects graphs of more than 120 vertices. */
   g = random_graph(300);
@@ -582,7 +602,7 @@ static int mesh_case(int number, int verbose) {
   graph g = {NULL, 0, NULL, NULL, NULL, 0};
 
   seed_case(number);
-  METIS_SetDefaultOptions(options);
+  set_default_options(options);
   set_common(options, &combination);
   weights = choose(&combination, WEIGHT_KINDS);
   dual = choose(&combination, 2);
@@ -595,6 +615,7 @@ static int mesh_case(int number, int verbose) {
     options[METIS_OPTION_CONTIG] = contiguous;
     options[METIS_OPTION_MINCONN] = choose(&combination, 2);
   }
+  if (compat) options[METIS_OPTION_CONTIG] = 0;
 
   m = random_mesh();
   g.kind = m.kind;
@@ -781,7 +802,7 @@ static void partition_large(int kway, idx_t ncon, idx_t nparts, int volume) {
   seed_case((int)nparts);
   vwgt = vertex_weights(g.n * (int)ncon, WEIGHTS_EVEN);
   adjwgt = edge_weights(&g);
-  METIS_SetDefaultOptions(options);
+  set_default_options(options);
   options[METIS_OPTION_SEED] = nparts;
   if (volume) options[METIS_OPTION_OBJTYPE] = METIS_OBJTYPE_VOL;
   rc = (kway ? METIS_PartGraphKway : METIS_PartGraphRecursive)(
@@ -806,7 +827,7 @@ static void order_large(void) {
   snprintf(current, sizeof(current), "nodend, %d vertices", g.n);
   printf("%s\n", current);
   fflush(stdout);
-  METIS_SetDefaultOptions(options);
+  set_default_options(options);
   options[METIS_OPTION_SEED] = 1;
   rc = METIS_NodeND(&nvtxs, g.xadj, g.adjncy, NULL, options, perm, iperm);
   record_result(rc, 0, perm, g.n);
@@ -829,6 +850,20 @@ static void run_large(void) {
 }
 
 /*----------------------------------------------------------------------------
+ * The generators of other METIS builds
+ *--------------------------------------------------------------------------*/
+
+static void run_compat(int verbose) {
+  int number;
+  compat = 1;
+  for (number = 0; number < KWAY_COMBINATIONS; number++) partition_case(1, number, verbose);
+  for (number = 0; number < 4 * RECURSIVE_COMBINATIONS; number++) partition_case(0, number, verbose);
+  for (number = 0; number < NODEND_COMBINATIONS; number++) ordering_case(number, verbose);
+  for (number = 0; number < MESH_COMBINATIONS; number++) mesh_case(number, verbose);
+  run_large();
+}
+
+/*----------------------------------------------------------------------------
  * Fingerprints
  *--------------------------------------------------------------------------*/
 
@@ -843,6 +878,9 @@ static const struct {
   int first, last;
   uint64_t fingerprint;
 } recorded[] = {
+    {32, "compat", 1, 1, UINT64_C(0x18876287D0D6956A)},
+    {32, "compat", 2, 2, UINT64_C(0x0FCE4E8E2A3F4406)},
+    {32, "compat", 3, 3, UINT64_C(0x9F57FCB66BAE44A0)},
     {32, "kway", 1, 1, UINT64_C(0x18F9531A10E9EB12)},
     {32, "kway", 2, 2, UINT64_C(0xF6C6C1EC50ECAE7F)},
     {32, "kway", 3, 3, UINT64_C(0x131A40E17A2A0254)},
@@ -852,6 +890,9 @@ static const struct {
     {32, "nodend", 1, 4, UINT64_C(0x263364D2521B1D7B)},
     {32, "recursive", 1, 32, UINT64_C(0xB790244D9B71D509)},
     {32, "regressions", 0, 0, UINT64_C(0xA20986DD987C5747)},
+    {64, "compat", 1, 1, UINT64_C(0x18876287D0D6956A)},
+    {64, "compat", 2, 2, UINT64_C(0x0FCE4E8E2A3F4406)},
+    {64, "compat", 3, 3, UINT64_C(0x9F57FCB66BAE44A0)},
     {64, "kway", 1, 1, UINT64_C(0x6F34268317517EB0)},
     {64, "kway", 2, 2, UINT64_C(0x224A1B64487C9DA0)},
     {64, "kway", 3, 3, UINT64_C(0xCE8F9AA14C73D6AC)},
@@ -886,6 +927,10 @@ int main(int argc, char **argv) {
     run_regressions();
   } else if (strcmp(mode, "large") == 0) {
     run_large();
+  } else if (argc > 2 && strcmp(mode, "compat") == 0) {
+    first = last = atoi(argv[2]);
+    generator = first;
+    run_compat(verbose);
   } else if (argc > 3 && (strcmp(mode, "kway") == 0 || strcmp(mode, "recursive") == 0 ||
                           strcmp(mode, "nodend") == 0 || strcmp(mode, "mesh") == 0)) {
     int kway = mode[0] == 'k', ordering = mode[0] == 'n', meshes = mode[0] == 'm';
@@ -908,7 +953,8 @@ int main(int argc, char **argv) {
     }
   } else {
     fprintf(stderr, "usage: metis_options <regressions | large>\n"
-                    "       metis_options <kway | recursive | nodend | mesh> <first round> <last round> [-v]\n");
+                    "       metis_options <kway | recursive | nodend | mesh> <first round> <last round> [-v]\n"
+                    "       metis_options compat <generator> [-v]\n");
     return 2;
   }
   check_fingerprint(mode, first, last);

@@ -1,11 +1,10 @@
 /*
- * Thread-local stand-ins for signal(), raise(), rand() and srand(), used by
- * GKlib and METIS through the macros in gklib_shim.h. See that file for why.
+ * Thread-local stand-ins for signal() and raise(), used by GKlib and METIS
+ * through the macros in gklib_shim.h. See that file for why. The ones for rand()
+ * and srand() are in metis_random.c.
  */
 #define METISNET_GKLIB_SHIM_IMPL
 #include "gklib_shim.h"
-
-#include <stdint.h>
 
 #if defined(_MSC_VER)
 #define METISNET_TLS __declspec(thread)
@@ -49,31 +48,4 @@ int metisnet_raise(int sig) {
   if (trapped[i] != SIG_IGN)
     trapped[i](sig); /* gk_sigthrow() longjmps back to the METIS API call */
   return 0;
-}
-
-/*----------------------------------------------------------------------------
- * rand() and srand(): splitmix64, one state per thread. The range does not
- * follow the C library's RAND_MAX, which is smaller on Windows, so a seed gives
- * the same numbers on every platform.
- *--------------------------------------------------------------------------*/
-
-static METISNET_TLS uint64_t rng_state;
-static METISNET_TLS int rng_seeded;
-
-void metisnet_srand(unsigned int seed) {
-  rng_state = (uint64_t)seed;
-  rng_seeded = 1;
-}
-
-int metisnet_rand(void) {
-  uint64_t z;
-
-  if (!rng_seeded)
-    metisnet_srand(1); /* as if srand(1), like the C library */
-
-  z = (rng_state += UINT64_C(0x9E3779B97F4A7C15));
-  z = (z ^ (z >> 30)) * UINT64_C(0xBF58476D1CE4E5B9);
-  z = (z ^ (z >> 27)) * UINT64_C(0x94D049BB133111EB);
-  z ^= z >> 31;
-  return (int)((z >> 33) & METISNET_RAND_MAX);
 }

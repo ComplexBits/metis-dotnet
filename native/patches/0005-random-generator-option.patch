@@ -1,0 +1,51 @@
+Let an option pick the random number generator
+
+This build of METIS has its own generator, so its results differ from those of
+other builds. Slot 39 of the options array, which METIS does not use, picks one
+that gives the same numbers as another build. src/metis_random.h lists them.
+
+K-way partitioning calls METIS_PartGraphRecursive with new options for the
+initial partitioning, so it has to pass the generator on.
+
+--- a/libmetis/kmetis.c
++++ b/libmetis/kmetis.c
+@@ -10,6 +10,7 @@
+ */
+ 
+ #include "metislib.h"
++#include "metis_random.h" /* metis-dotnet */
+ 
+ 
+ /*************************************************************************/
+@@ -187,6 +188,8 @@
+   options[METIS_OPTION_ONDISK]    = ctrl->ondisk;
+   options[METIS_OPTION_DROPEDGES] = ctrl->dropedges;
+   //options[METIS_OPTION_DBGLVL]    = ctrl->dbglvl;
++  /* metis-dotnet: the call below picks its random number generator again */
++  options[METISNET_OPTION_RANDOM] = metisnet_current_random();
+ 
+   ubvec = rmalloc(graph->ncon, "InitKWayPartitioning: ubvec");
+   for (i=0; i<graph->ncon; i++) 
+--- a/libmetis/options.c
++++ b/libmetis/options.c
+@@ -9,6 +9,7 @@
+   */
+ 
+ #include "metislib.h"
++#include "metis_random.h" /* metis-dotnet */
+ 
+ 
+ /*************************************************************************/
+@@ -129,6 +130,12 @@
+      than required as balance multipliers for 2 parts is sufficient. */
+   ctrl->pijbm = rmalloc(nparts*ncon, "SetupCtrl: ctrl->pijbm");
+ 
++  /* metis-dotnet: an option picks the random number generator */
++  if (!metisnet_use_random(GETOPTION(options, METISNET_OPTION_RANDOM, -1))) {
++    IFSET(ctrl->dbglvl, METIS_DBG_INFO, printf("Input Error: Incorrect random number generator.\n"));
++    FreeCtrl(&ctrl);
++    return NULL;
++  }
+   InitRandom(ctrl->seed);
+ 
+   IFSET(ctrl->dbglvl, METIS_DBG_INFO, PrintCtrl(ctrl));

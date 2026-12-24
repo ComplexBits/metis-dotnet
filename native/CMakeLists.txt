@@ -58,7 +58,7 @@ add_subdirectory("${GKLIB_SOURCE_DIR}" gklib EXCLUDE_FROM_ALL)
 
 # Thread-local stand-ins for signal(), raise(), rand() and srand(), which
 # gklib_shim.h redirects GKlib and METIS to (see that file for why).
-add_library(metis_gklib_shim OBJECT src/gklib_shim.c)
+add_library(metis_gklib_shim OBJECT src/gklib_shim.c src/metis_random.c)
 set_target_properties(metis_gklib_shim PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 # One section per function, so the linker drops the GKlib functions METIS never
@@ -168,10 +168,11 @@ function(add_metis_library target idx_width)
     C_EXTENSIONS ON
     POSITION_INDEPENDENT_CODE ON)
 
-  # Patched headers have to be found before the originals.
+  # Patched headers have to be found before the originals. The patches include
+  # src/metis_random.h.
   target_include_directories(${target}
     PUBLIC "${_patched_dir}/include" "${METIS_SOURCE_DIR}/include"
-    PRIVATE "${METIS_SOURCE_DIR}/libmetis")
+    PRIVATE "${METIS_SOURCE_DIR}/libmetis" "${CMAKE_CURRENT_SOURCE_DIR}/src")
 
   # metis.h leaves the widths undefined; upstream's Makefile prepends them to the
   # header, and we pass them to everything that includes it instead.
@@ -231,6 +232,7 @@ function(add_metis_tests target idx_width)
     EXPECTED_IDX_WIDTH=${idx_width} EXPECTED_REAL_WIDTH=32)
   add_executable(${target}_options test/options.c)
   target_link_libraries(${target}_options PRIVATE ${target})
+  target_include_directories(${target}_options PRIVATE src)
   # Keep the tests next to the library so Windows finds the DLL.
   set_target_properties(${target} ${target}_smoke ${target}_options PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/bin"
@@ -246,6 +248,10 @@ function(add_metis_tests target idx_width)
   add_test(NAME ${target}_options_recursive COMMAND ${target}_options recursive 1 32)
   add_test(NAME ${target}_options_nodend COMMAND ${target}_options nodend 1 4)
   add_test(NAME ${target}_options_mesh COMMAND ${target}_options mesh 1 4)
+  # The generators of other METIS builds, by their number in src/metis_random.h.
+  foreach(_generator RANGE 1 3)
+    add_test(NAME ${target}_compat_${_generator} COMMAND ${target}_options compat ${_generator})
+  endforeach()
 endfunction()
 
 if(METIS_BUILD_TESTS)
@@ -255,6 +261,13 @@ add_metis_library(metis 32)
 add_metis_library(metis64 64)
 
 if(METIS_BUILD_TESTS)
+  add_executable(metis_random test/random.c src/metis_random.c)
+  target_include_directories(metis_random PRIVATE src)
+  set_target_properties(metis_random PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/bin")
+  add_test(NAME metis_random COMMAND metis_random)
+  add_subdirectory(test/stock)
+
   # METIS bugs often show as endless loops, so give every test a time limit.
   get_property(_tests DIRECTORY PROPERTY TESTS)
   set_tests_properties(${_tests} PROPERTIES TIMEOUT 300)
