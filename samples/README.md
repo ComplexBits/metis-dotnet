@@ -17,7 +17,8 @@ image. The images are [below](#what-you-get).
 
 The samples need the .NET 10 SDK. They use the library in this repository, so first build METIS for your
 machine, from the repository root. Replace `linux-x64` with your platform: `win-x64`, `win-arm64`,
-`linux-x64`, `linux-arm64`, `osx-x64` or `osx-arm64`.
+`linux-x64`, `linux-arm64`, `osx-x64` or `osx-arm64`. On Alpine Linux, it is `linux-musl-x64` or
+`linux-musl-arm64`.
 
 ```shell
 git submodule update --init

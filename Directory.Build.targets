@@ -10,6 +10,14 @@
   </ItemGroup>
 
   <!--
+    The RID of the .NET SDK doing the build, used to copy the matching native libraries next to local
+    builds. It is not in Directory.Build.props, because the SDK sets its RID after that file.
+  -->
+  <PropertyGroup>
+    <MetisHostRid Condition="'$(MetisHostRid)' == ''">$(NETCoreSdkPortableRuntimeIdentifier)</MetisHostRid>
+  </PropertyGroup>
+
+  <!--
     Packaging for src/Metis: besides the managed assembly for every target framework, its package has the
     native METIS libraries for every supported RID under runtimes/<rid>/native/, and the METIS and GKlib
     Apache-2.0 notices.
@@ -24,6 +32,10 @@
     <MetisNativeRuntime Include="linux-x64" NativeFile="libmetis64.so" />
     <MetisNativeRuntime Include="linux-arm64" NativeFile="libmetis.so" />
     <MetisNativeRuntime Include="linux-arm64" NativeFile="libmetis64.so" />
+    <MetisNativeRuntime Include="linux-musl-x64" NativeFile="libmetis.so" />
+    <MetisNativeRuntime Include="linux-musl-x64" NativeFile="libmetis64.so" />
+    <MetisNativeRuntime Include="linux-musl-arm64" NativeFile="libmetis.so" />
+    <MetisNativeRuntime Include="linux-musl-arm64" NativeFile="libmetis64.so" />
     <MetisNativeRuntime Include="osx-x64" NativeFile="libmetis.dylib" />
     <MetisNativeRuntime Include="osx-x64" NativeFile="libmetis64.dylib" />
     <MetisNativeRuntime Include="osx-arm64" NativeFile="libmetis.dylib" />

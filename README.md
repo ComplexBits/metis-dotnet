@@ -17,6 +17,7 @@ or hang METIS.
 | --- | --- |
 | Windows | `win-x64`, `win-arm64` |
 | Linux (glibc 2.28 or later) | `linux-x64`, `linux-arm64` |
+| Alpine Linux (3.13 or later) and others with musl | `linux-musl-x64`, `linux-musl-arm64` |
 | macOS | `osx-x64`, `osx-arm64` |
 
 Targets .NET 8 and .NET 10. The package has two builds of METIS, with 32-bit and with 64-bit integers
