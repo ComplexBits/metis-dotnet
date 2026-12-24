@@ -70,6 +70,41 @@ public enum MetisRefinement
     Sep1Sided = 3,
 }
 
+/// <summary>Values for <see cref="MetisOption.RandomGenerator"/>.</summary>
+/// <remarks>
+/// <para>
+/// METIS normally uses the random numbers of the C library it was built with, so its results differ between
+/// platforms. This package has its own generator instead. The other values give the random numbers of other
+/// METIS builds, on every platform, to reproduce the results of those builds.
+/// </para>
+/// <para>
+/// The results are the same as those of METIS 5.2.1 and of later development versions with a 32-bit
+/// <c>idx_t</c>, for the same graph, with the neighbours in the same order, and the same options. They are not
+/// always the same when the other build uses fused multiply-add instructions, which arm64 builds and builds
+/// with <c>-march=native</c> normally do. METIS 5.1.0 uses other algorithms, so its results are different.
+/// </para>
+/// </remarks>
+public enum MetisRandomGenerator
+{
+    /// <summary>The default of this package.</summary>
+    SplitMix64 = 0,
+
+    /// <summary>The C library of most Linux distributions, for METIS built on Linux.</summary>
+    Glibc = 1,
+
+    /// <summary>
+    /// The C library of Windows, for METIS built on Windows. It has only 32768 different numbers, so METIS
+    /// makes poor random choices in graphs with more vertices than that.
+    /// </summary>
+    WindowsCrt = 2,
+
+    /// <summary>
+    /// The generator in GKlib, the Karypis Lab's helper library, for METIS built with a GKlib that has the
+    /// build option <c>GKRAND</c>.
+    /// </summary>
+    GKlib = 3,
+}
+
 /// <summary>Flags for <see cref="MetisOption.DbgLvl"/> (<c>mdbglvl_et</c>).</summary>
 [Flags]
 public enum MetisDebugLevel

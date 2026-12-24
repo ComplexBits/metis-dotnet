@@ -71,6 +71,73 @@ public class ReproducibilityTests
             nodal.ObjectiveValue, Fingerprint(nodal.ElementParts), Fingerprint(nodal.NodeParts)));
     }
 
+    /// <summary>
+    /// The expected values for <c>Glibc</c> come from conda-forge's METIS 5.2.1 for Linux, and those for
+    /// <c>GKlib</c> from unmodified METIS built with <c>GKRAND</c>. native/test/stock compares many more cases,
+    /// also with METIS built on Windows.
+    /// </summary>
+    [Theory]
+    [InlineData(MetisRandomGenerator.Glibc, 265, "1869EB2F163D835E", 247, "266549A00C171D3A", "A1733F286FEA6D7C")]
+    [InlineData(MetisRandomGenerator.WindowsCrt, 253, "FB3051AB05F60D07", 226, "8BB2BC6BBCAAAEBE", "B5029E1299B5CA8F")]
+    [InlineData(MetisRandomGenerator.GKlib, 254, "D3CA43A93D419C4A", 240, "3342A4BA39372219", "531A8C88207368E7")]
+    public void OtherGeneratorsGiveTheResultsOfOtherMetisBuilds(
+        MetisRandomGenerator generator, long kwayCut, string kwayParts, long recursiveCut, string recursiveParts, string permutation)
+    {
+        var graph = TestGraphs.Grid(60, 60);
+        var options = new PartitionOptions { Seed = 42, RandomGenerator = generator };
+
+        var kway = graph.PartitionKway(7, options);
+        var recursive = graph.PartitionRecursive(7, options);
+        var ordering = graph.ComputeOrdering(new OrderingOptions { Seed = 42, RandomGenerator = generator });
+
+        Assert.Equal((kwayCut, kwayParts, recursiveCut, recursiveParts, permutation), (
+            kway.EdgeCut, Fingerprint(kway.ToArray()),
+            recursive.EdgeCut, Fingerprint(recursive.ToArray()),
+            Fingerprint(ordering.Permutation)));
+    }
+
+    /// <summary>See <see cref="OtherGeneratorsGiveTheResultsOfOtherMetisBuilds"/>.</summary>
+    [Theory]
+    [InlineData(MetisRandomGenerator.Glibc, 149, "06E381C46BB5E5C5", "86FB6259E835567F", 289, "7241D6D99F26B3EB", "39572BE0F917B764")]
+    [InlineData(MetisRandomGenerator.WindowsCrt, 148, "A6BEFCCBC8B7C1AB", "2F9524BFE90C0CF1", 288, "9893F9008A87EBC1", "A0600FA484D35736")]
+    [InlineData(MetisRandomGenerator.GKlib, 148, "3A1BA402F5378A3D", "DF0FDC8509E72345", 290, "5BD6C278048097A6", "842CD3822F795956")]
+    public void OtherGeneratorsGiveTheMeshResultsOfOtherMetisBuilds(
+        MetisRandomGenerator generator, long dualCut, string dualElements, string dualNodes, long nodalCut, string nodalElements, string nodalNodes)
+    {
+        var mesh = MetisMesh.FromElements(41 * 41, TestMeshes.Triangles(40, 40));
+        var options = new PartitionOptions { Seed = 42, RandomGenerator = generator };
+
+        var dual = mesh.PartitionDual(7, commonNodes: 2, options);
+        var nodal = mesh.PartitionNodal(7, options);
+
+        Assert.Equal((dualCut, dualElements, dualNodes, nodalCut, nodalElements, nodalNodes), (
+            dual.ObjectiveValue, Fingerprint(dual.ElementParts), Fingerprint(dual.NodeParts),
+            nodal.ObjectiveValue, Fingerprint(nodal.ElementParts), Fingerprint(nodal.NodeParts)));
+    }
+
+    [Fact]
+    public void CallsWithDifferentGeneratorsDoNotAffectEachOther()
+    {
+        var graph = TestGraphs.Grid(30, 30);
+        PartitionOptions?[] options =
+        [
+            null,
+            .. Enum.GetValues<MetisRandomGenerator>().Select(generator => new PartitionOptions { Seed = 7, RandomGenerator = generator }),
+        ];
+        int[][] expected = [.. options.Select(o => graph.PartitionKway(6, o).ToArray())];
+
+        // More calls than threads, so every thread also switches from one generator to another.
+        var results = new int[100][];
+        Parallel.For(0, results.Length, new ParallelOptions { MaxDegreeOfParallelism = 8 }, i =>
+            results[i] = graph.PartitionKway(6, options[i % options.Length]).ToArray());
+
+        Assert.Equal(options.Length, expected.Select(parts => Fingerprint(parts)).Distinct().Count());
+        for (int i = 0; i < results.Length; i++)
+        {
+            Assert.Equal(expected[i % options.Length], results[i]);
+        }
+    }
+
     [Fact]
     public void SeededResultsAreReproducibleUnderConcurrency()
     {

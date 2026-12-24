@@ -21,17 +21,19 @@ Upstream source used for the native libraries:
   GKlib  https://github.com/KarypisLab/GKlib
          commit a4aeab508ee27ae102ce9b5fcc268615d07eb400 (v0.0.1)
 
-metis-dotnet changes METIS in two ways. The build applies the bug fixes in
+metis-dotnet changes METIS in two ways. The build applies the patches in
 native/patches/ to METIS's include/metis.h, libmetis/contig.c,
-libmetis/ometis.c and libmetis/options.c; the changes are marked with "metis-dotnet:" comments. The
-build also force-includes native/src/gklib_shim.h, without editing the files,
-into GKlib's src/csr.c, src/error.c, src/gk_util.c and src/random.c and into
-METIS's libmetis/meshpart.c. The shim redirects their signal(), raise(),
-rand() and srand() calls to thread-local versions in native/src/gklib_shim.c,
-so METIS calls never replace the process's signal handlers or share random
-number state with other threads. rand() there is a splitmix64 generator with
-the same range on every platform, so seeded results differ from other METIS
-builds.
+libmetis/kmetis.c, libmetis/ometis.c and libmetis/options.c. They fix bugs and
+add an option that picks the random number generator, and the changes are marked
+with "metis-dotnet" comments. The build also force-includes
+native/src/gklib_shim.h, without editing the files, into GKlib's src/csr.c,
+src/error.c, src/gk_util.c and src/random.c and into METIS's
+libmetis/meshpart.c. The shim redirects their signal(), raise(), rand() and
+srand() calls to thread-local versions in native/src/gklib_shim.c and
+native/src/metis_random.c, so METIS calls never replace the process's signal
+handlers or share random number state with other threads. By default, rand() is
+a splitmix64 generator with the same range on every platform, so seeded results
+differ from other METIS builds unless the option picks their generator.
 
 The build scripts are in the native/ directory of
 https://github.com/ComplexBits/metis-dotnet at the git tag that matches this
@@ -111,9 +113,10 @@ Which GKlib code is in the native libraries of this package:
     section B.
 
   * Not included: src/getopt.c and src/gkregex.c are not linked into the
-    libraries, and src/random.c (BSD-3-Clause Mersenne Twister) is not
-    compiled, because GKRAND is off. The metis-dotnet native build checks this
-    on every platform.
+    libraries. The metis-dotnet native build checks this on every platform.
+    The Mersenne Twister in src/random.c (BSD-3-Clause) is not compiled, because
+    GKRAND is off. native/src/metis_random.c has the same algorithm, MT19937-64
+    by Makoto Matsumoto and Takuji Nishimura, but not their code.
 
 GKlib's LICENSES.md, reproduced as published upstream:
 

@@ -85,3 +85,7 @@ Why the library is built the way it is. The [README](../README.md) explains how 
   generator and turns off fused multiply-add, which only arm64 builds would use. The native tests compare
   their results with recorded fingerprints on every platform. [native/README.md](../native/README.md)
   lists the rare exceptions.
+- **The random numbers of other METIS builds are an option, not the default.** Some people need the results of
+  another build. `MetisRandomGenerator` names that build's generator instead of calling the C library's `rand()`,
+  which all threads share and which is different on every platform. So these results are the same everywhere
+  too, and other calls do not affect them.

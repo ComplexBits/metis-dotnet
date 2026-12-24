@@ -133,6 +133,7 @@ internal static class MetisCalls
         if (options is not null)
         {
             Set(opts, MetisOption.Seed, options.Seed);
+            Set(opts, MetisOption.RandomGenerator, (int?)options.RandomGenerator);
             Set(opts, MetisOption.NIter, options.Iterations);
             Set(opts, MetisOption.NSeps, options.SeparatorAttempts);
             Set(opts, MetisOption.Compress, options.Compress);
@@ -258,6 +259,7 @@ internal static class MetisCalls
 
         Set(opts, MetisOption.UFactor, options.UFactor);
         Set(opts, MetisOption.Seed, options.Seed);
+        Set(opts, MetisOption.RandomGenerator, (int?)options.RandomGenerator);
         Set(opts, MetisOption.NIter, options.Iterations);
         Set(opts, MetisOption.NCuts, options.Attempts);
         Set(opts, MetisOption.Contig, options.Contiguous);
