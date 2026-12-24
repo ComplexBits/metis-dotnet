@@ -34,6 +34,11 @@ Why the library is built the way it is. The [README](../README.md) explains how 
   library, which needs less memory.
 - **The builder has only `long` weight parameters.** With `int` overloads beside them, calls such as
   `AddVertex([1, 2])` would not compile in C# 12, the default for .NET 8 projects.
+- **The best of many seeds is chosen by the rule METIS uses for its own attempts.** `PartitionKwayBestOf` and
+  `PartitionRecursiveBestOf` put partitions within the imbalance tolerance first, then compare the cut or
+  volume. The lowest cut alone would favour unbalanced partitions, which recursive bisection often returns for
+  small graphs with vertex weights. Ties go to the earlier seed, so the result is the same with any number of
+  threads. By default there is one call per processor, because more would only need more memory.
 - **Assembly name `Metis.Net`, namespace `Metis`.** An assembly called `Metis.dll` would collide with
   the native `metis.dll`, because Windows file names ignore case.
 - **Mesh functions are left out.** They can be added in the same way when someone needs them.

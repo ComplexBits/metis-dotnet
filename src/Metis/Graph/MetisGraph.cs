@@ -234,6 +234,71 @@ public sealed class MetisGraph
         MetisCalls.Partition(this, partCount, options, kway: false);
 
     /// <summary>
+    /// Runs <see cref="PartitionKway"/> with <paramref name="seedCount"/> different seeds, on several threads
+    /// at the same time, and returns the best partition.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The best partition is the one with the lowest <see cref="GraphPartition.ObjectiveValue"/> among those
+    /// within the imbalance tolerance. If METIS exceeds the tolerance with every seed, it is the one that
+    /// exceeds it the least. Between equally good partitions, the earlier seed wins, so the result does not
+    /// depend on the number of threads or on timing.
+    /// </para>
+    /// <para>
+    /// The seeds are <see cref="PartitionOptions.Seed"/> and the numbers that follow it. Without a seed, the
+    /// first one is the METIS default. <see cref="GraphPartition.Seed"/> of the result tells which one won,
+    /// and <see cref="PartitionKway"/> with that seed gives the same partition again.
+    /// </para>
+    /// <para>
+    /// Every call that runs at the same time needs its own memory. By default there are as many as the
+    /// computer has processors.
+    /// </para>
+    /// </remarks>
+    /// <param name="partCount">Number of parts. Must be at least 1.</param>
+    /// <param name="seedCount">Number of seeds to try. Must be at least 1.</param>
+    /// <param name="options">Optional settings for every call, as for <see cref="PartitionKway"/>.</param>
+    /// <param name="parallelOptions">
+    /// Optional limit for the number of threads, and a token to cancel with. METIS itself cannot be
+    /// interrupted, so cancelling waits for the calls that have started.
+    /// </param>
+    /// <exception cref="MetisException">METIS reported an error for one of the seeds.</exception>
+    /// <exception cref="OperationCanceledException">The token in <paramref name="parallelOptions"/> was cancelled.</exception>
+    /// <example>
+    /// <code>
+    /// GraphPartition best = graph.PartitionKwayBestOf(partCount: 8, seedCount: 100);
+    /// </code>
+    /// </example>
+    public GraphPartition PartitionKwayBestOf(int partCount, int seedCount, PartitionOptions? options = null, ParallelOptions? parallelOptions = null) =>
+        SeedSearch.PartitionBestOf(this, partCount, seedCount, options, parallelOptions, kway: true);
+
+    /// <summary>
+    /// Runs <see cref="PartitionRecursive"/> with <paramref name="seedCount"/> different seeds, on several
+    /// threads at the same time, and returns the best partition.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <see cref="PartitionKwayBestOf"/> describes how the best partition is chosen, which seeds are used, and
+    /// how many calls run at the same time.
+    /// </para>
+    /// <para>
+    /// <see cref="PartitionOptions.Attempts"/> works differently: it repeats each bisection and keeps the best
+    /// one, even if its halves are harder to split again. For the same work it often gives a lower cut than
+    /// more seeds, but it uses one thread. Both can be combined.
+    /// </para>
+    /// </remarks>
+    /// <param name="partCount">Number of parts. Must be at least 1.</param>
+    /// <param name="seedCount">Number of seeds to try. Must be at least 1.</param>
+    /// <param name="options">Optional settings for every call, as for <see cref="PartitionRecursive"/>.</param>
+    /// <param name="parallelOptions">
+    /// Optional limit for the number of threads, and a token to cancel with. METIS itself cannot be
+    /// interrupted, so cancelling waits for the calls that have started.
+    /// </param>
+    /// <exception cref="MetisException">METIS reported an error for one of the seeds.</exception>
+    /// <exception cref="OperationCanceledException">The token in <paramref name="parallelOptions"/> was cancelled.</exception>
+    public GraphPartition PartitionRecursiveBestOf(int partCount, int seedCount, PartitionOptions? options = null, ParallelOptions? parallelOptions = null) =>
+        SeedSearch.PartitionBestOf(this, partCount, seedCount, options, parallelOptions, kway: false);
+
+    /// <summary>
     /// Computes a fill-reducing ordering of the graph, seen as the sparsity pattern of a symmetric
     /// matrix, with multilevel nested dissection (<c>METIS_NodeND</c>).
     /// </summary>

@@ -42,6 +42,10 @@ public sealed record PartitionOptions
     /// <summary>
     /// Number of partitionings to compute; the best one is returned (METIS <c>ncuts</c>, default 1).
     /// </summary>
+    /// <remarks>
+    /// METIS computes them one after another. <see cref="MetisGraph.PartitionKwayBestOf"/> and
+    /// <see cref="MetisGraph.PartitionRecursiveBestOf"/> use several threads.
+    /// </remarks>
     public int? Attempts { get; init; }
 
     /// <summary>Whether each part must be contiguous (METIS <c>contig</c>). K-way partitioning only.</summary>
