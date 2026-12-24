@@ -94,12 +94,19 @@ jobs:
             echo "::endgroup::"
           done
 
-      - name: Pack
+      # Fails when the public API of a package is not compatible with its last release. README.md tells
+      # what to do when that is on purpose.
+      - name: Pack and check for breaking API changes
         run: |
           for project in src/*/*.csproj; do
+            id="$(dotnet msbuild "$project" -getProperty:PackageId)"
+            baseline="$(eng/baseline-version.sh "$id" ${{ steps.version.outputs.version }})"
+            echo "::group::$id, compared with ${baseline:-nothing, because it has no release yet}"
             dotnet pack "$project" --configuration Release --output artifacts/packages \
               -p:Version=${{ steps.version.outputs.version }} \
+              -p:PackageValidationBaselineVersion="$baseline" \
               -p:MetisNativeRuntimesDir=${{ github.workspace }}/artifacts/native/runtimes/
+            echo "::endgroup::"
           done
 
       - name: Check the package contents
