@@ -11,7 +11,8 @@ public enum PartitionObjective
 }
 
 /// <summary>
-/// Settings for <see cref="MetisGraph.PartitionKway"/> and <see cref="MetisGraph.PartitionRecursive"/>.
+/// Settings for <see cref="MetisGraph.PartitionKway"/> and <see cref="MetisGraph.PartitionRecursive"/>, and for
+/// <see cref="MetisMesh.PartitionDual"/> and <see cref="MetisMesh.PartitionNodal"/>, which use k-way partitioning.
 /// Every property left <see langword="null"/> keeps the METIS default.
 /// </summary>
 public sealed record PartitionOptions
@@ -76,7 +77,8 @@ public sealed record PartitionOptions
 
     /// <summary>
     /// Allowed load imbalance for each constraint, as a ratio greater than 1 such as 1.05 (METIS
-    /// <c>ubvec</c>). One entry per constraint. Takes precedence over <see cref="UFactor"/>.
+    /// <c>ubvec</c>). One entry per constraint. Takes precedence over <see cref="UFactor"/>. Not supported for
+    /// meshes.
     /// </summary>
     public IReadOnlyList<float>? ImbalanceTolerances { get; init; }
 }

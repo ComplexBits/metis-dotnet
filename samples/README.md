@@ -7,7 +7,7 @@ image. The images are [below](#what-you-get).
 | --- | --- |
 | [PartitionGrid](PartitionGrid/Program.cs) | Start here. Splits a grid into equal parts with `PartitionRecursive` and `PartitionKway`, and compares both with a simple split. |
 | [BalanceServers](BalanceServers/Program.cs) | Places services on servers of different sizes. Balances CPU and memory at the same time, and keeps services that talk a lot together. |
-| [PartitionMesh](PartitionMesh/Program.cs) | Splits a triangle mesh for parallel computing. Builds the graph from the triangles, and keeps every part in one piece. |
+| [PartitionMesh](PartitionMesh/Program.cs) | Splits a triangle mesh for parallel computing with `MetisMesh`, and keeps every part in one piece. |
 | [ClusterMesh](ClusterMesh/Program.cs) | Prepares a mesh so that near parts can be drawn finely and far parts coarsely, with no gaps in between, like Nanite in Unreal Engine 5. Splits the triangles into clusters and the clusters into groups. |
 | [OrderMatrix](OrderMatrix/Program.cs) | Reorders sparse matrices with `ComputeOrdering`, and counts how much smaller their Cholesky factors get. |
 | [PartitionRoads](PartitionRoads/Program.cs) | Splits the real road network of Budapest, from OpenStreetMap, into cells for a route planner. Reads the OSM file, builds the graph, and draws the cells as a map. |

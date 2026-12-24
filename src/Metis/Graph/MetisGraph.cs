@@ -11,6 +11,7 @@ namespace Metis;
 /// <see cref="FromAdjacencyList(IReadOnlyList{IEnumerable{int}}, IReadOnlyList{int}?)"/>, from an edge
 /// list with <see cref="FromEdges(int, IEnumerable{ValueTuple{int, int}}, IReadOnlyList{int}?)"/>,
 /// from existing CSR arrays with <see cref="FromCsr(ReadOnlySpan{int}, ReadOnlySpan{int}, ReadOnlySpan{int}, ReadOnlySpan{int}, int)"/>, or incrementally with <see cref="MetisGraphBuilder"/>.
+/// A <see cref="MetisMesh"/> can also be turned into one.
 /// </para>
 /// <para>
 /// Weights are <see cref="long"/>. When they add up to more than the 32-bit METIS library can handle, the
@@ -71,7 +72,7 @@ public sealed class MetisGraph
 
     /// <summary>
     /// The neighbours of a vertex. They are in ascending order, except in a graph from <c>FromCsr</c>, which
-    /// keeps the order of the arrays it was given.
+    /// keeps the order of the arrays it was given, or from a <see cref="MetisMesh"/>.
     /// </summary>
     public ReadOnlySpan<int> GetNeighbors(int vertex)
     {

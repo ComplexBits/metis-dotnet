@@ -39,11 +39,11 @@ functions from `metis.h` are exported, so `[LibraryImport("metis")]` and
 - `test/smoke.c`: partitions and orders a small grid graph, checks the
   `idx_t` and `real_t` widths, and checks that only `METIS_*` is exported.
 - `test/options.c`: runs METIS with every combination of its on/off and enum
-  options on small random graphs, on a graph with more than 32768 vertices, and
-  with the inputs that crashed unpatched METIS, and checks the results. In
-  `metis64`, half of the cases have weights that do not fit in 32 bits. It also
-  compares all results with recorded fingerprints, so it fails if a platform
-  gives other results than the rest.
+  options on small random graphs and meshes, on a graph with more than 32768
+  vertices, and with the inputs that crashed unpatched METIS, and checks the
+  results. In `metis64`, half of the cases have weights that do not fit in 32
+  bits. It also compares all results with recorded fingerprints, so it fails if
+  a platform gives other results than the rest.
 - `licenses/`: copies of the upstream license files, shipped in the package.
   CI checks that they match the pinned submodules.
 

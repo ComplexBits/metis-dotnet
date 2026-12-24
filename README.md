@@ -115,6 +115,32 @@ options, and `ParallelOptions` to use fewer threads or to cancel.
 repeats every bisection instead of the whole partitioning, which often helps more for the same work, so
 combine the two: `graph.PartitionRecursiveBestOf(8, seedCount: 20, new PartitionOptions { Attempts = 5 })`.
 
+## Partition a mesh
+
+METIS can also split a finite element mesh. Describe it as a list of elements, where entry `i` lists the nodes
+of element `i`. Elements may have different numbers of nodes:
+
+```csharp
+// Four triangles:  0 - 1 - 2
+//                  | / | / |
+//                  3 - 4 - 5
+var mesh = MetisMesh.FromElements(nodeCount: 6, [[0, 1, 3], [1, 4, 3], [1, 2, 4], [2, 5, 4]]);
+
+// Triangles are neighbours when they share a side, which has two nodes.
+MeshPartition parts = mesh.PartitionDual(2, commonNodes: 2);
+
+ReadOnlySpan<int> elementParts = parts.ElementParts;
+ReadOnlySpan<int> nodeParts = parts.NodeParts;
+```
+
+`PartitionDual` balances the elements, and then puts each node in a part that has one of its elements.
+`commonNodes` says how many nodes two elements must share to be neighbours: 2 for triangles and
+quadrilaterals, 3 for tetrahedra and 4 for hexahedra. `PartitionNodal` balances the nodes, and then puts each
+element in a part that has one of its nodes. Both take `PartitionOptions`, and the mesh can have weights.
+
+`ToDualGraph` and `ToNodalGraph` return the graph as a `MetisGraph`, for example to use `PartitionRecursive` or
+`ComputeOrdering` on it.
+
 ## Fill-reducing ordering
 
 `ComputeOrdering` runs METIS nested dissection on the graph of a sparse symmetric matrix:
@@ -144,10 +170,11 @@ detail levels for a mesh, reordering a sparse matrix, splitting the roads of a c
 
 ## Low-level bindings
 
-`MetisNative` exposes `METIS_PartGraphKway`, `METIS_PartGraphRecursive`, `METIS_NodeND` and
+`MetisNative` exposes `METIS_PartGraphKway`, `METIS_PartGraphRecursive`, `METIS_NodeND`,
+`METIS_PartMeshDual`, `METIS_PartMeshNodal`, `METIS_MeshToDual`, `METIS_MeshToNodal`, `METIS_Free` and
 `METIS_SetDefaultOptions` for code that already works with METIS arrays, in two forms. The pointer
-overloads match `metis.h` exactly and check nothing. The span overloads first check buffer sizes, the
-CSR structure (no self-loops, every edge stored in both directions), the weights, and that the loaded
+overloads match `metis.h` and check nothing. The span overloads first check buffer sizes, the
+CSR structure (no self-loops, every edge stored in both directions), meshes, the weights, and that the loaded
 native library is the METIS version this package ships, with the right `idx_t`, because METIS itself would
 corrupt memory or hang on such input. The 5.2.1 release does not work, because it numbers the options
 differently. Both return a `MetisStatus`; the high-level API
@@ -157,7 +184,8 @@ above turns errors into `MetisException`.
 
 `MetisGraph` takes `long` weights and picks the library itself: it uses the 64-bit one when a weight total
 is over 715,827,882, a third of the 32-bit maximum. Pass `long` weights through `MetisGraphBuilder` or
-`FromCsr`. `FromEdges` and `FromAdjacencyList` take `int` weights.
+`FromCsr`. `FromEdges` and `FromAdjacencyList` take `int` weights. `MetisMesh` works in the same way, and
+always takes `long` weights.
 
 Every `MetisNative` function takes either `int` or `long` arrays. `int` calls the 32-bit library `metis`,
 and `long` calls the 64-bit library `metis64`:

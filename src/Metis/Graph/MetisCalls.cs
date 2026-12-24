@@ -1,6 +1,6 @@
 namespace Metis;
 
-/// <summary>Calls the METIS bindings for <see cref="MetisGraph"/>.</summary>
+/// <summary>Calls the METIS bindings for <see cref="MetisGraph"/> and <see cref="MetisMesh"/>.</summary>
 internal static class MetisCalls
 {
     /// <summary>The seed METIS uses when none is given (<c>InitRandom</c> in its <c>util.c</c>).</summary>
@@ -23,26 +23,8 @@ internal static class MetisCalls
 
         Span<int> opts = stackalloc int[MetisNative.NOptions];
         SetDefaultOptions(opts);
-        float[]? tpwgts = null;
-        float[]? ubvec = null;
-        if (options is not null)
-        {
-            if (options.Objective is { } objective)
-            {
-                opts[(int)MetisOption.ObjType] = (int)(objective == PartitionObjective.CommunicationVolume ? MetisObjective.Vol : MetisObjective.Cut);
-            }
-
-            Set(opts, MetisOption.UFactor, options.UFactor);
-            Set(opts, MetisOption.Seed, options.Seed);
-            Set(opts, MetisOption.NIter, options.Iterations);
-            Set(opts, MetisOption.NCuts, options.Attempts);
-            Set(opts, MetisOption.Contig, options.Contiguous);
-            Set(opts, MetisOption.MinConn, options.MinimizeConnectivity);
-            Set(opts, MetisOption.CType, (int?)options.Coarsening);
-            Set(opts, MetisOption.IPType, (int?)options.InitialPartitioning);
-            tpwgts = options.TargetPartWeights is { } targets ? [.. targets] : null;
-            ubvec = options.ImbalanceTolerances is { } tolerances ? [.. tolerances] : null;
-        }
+        SetPartitionOptions(opts, options);
+        float[]? tpwgts = ToArray(options?.TargetPartWeights), ubvec = ToArray(options?.ImbalanceTolerances);
 
         // METIS only reads the graph arrays when numbering is 0-based, so it can be handed the graph's own
         // arrays. They are valid from the moment the graph is created, so they are not checked here.
@@ -65,6 +47,62 @@ internal static class MetisCalls
 
         MetisException.ThrowIfFailed(status, kway ? "METIS_PartGraphKway" : "METIS_PartGraphRecursive");
         return new GraphPartition(partCount, objval, graph.ComputeEdgeCut(part), seed, part);
+    }
+
+    public static MeshPartition PartitionMesh(MetisMesh mesh, bool dual, int partCount, int commonNodes, PartitionOptions? options)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(partCount, 1);
+        ValidatePartitionOptions(options, partCount, ncon: 1, kway: true);
+        if (options?.ImbalanceTolerances is not null)
+        {
+            throw new ArgumentException("METIS does not support ImbalanceTolerances for meshes. Use UFactor.", nameof(options));
+        }
+
+        Span<int> opts = stackalloc int[MetisNative.NOptions];
+        SetDefaultOptions(opts);
+        SetPartitionOptions(opts, options);
+        float[]? tpwgts = ToArray(options?.TargetPartWeights);
+
+        // The arrays of a mesh are valid from the moment it is created, so only the size of the graph that
+        // METIS makes from them is checked here.
+        int nn = mesh.NodeCount;
+        int[] eptr = mesh.RawElementOffsets, eind = mesh.RawElementNodes;
+        long[]? weights = mesh.VertexWeights(dual);
+        int[] epart = new int[mesh.ElementCount], npart = new int[nn];
+        long objval;
+        MetisStatus status;
+        bool volume = options?.Objective is PartitionObjective.CommunicationVolume;
+        if (mesh.WeightsNeed64Bit(dual) || !MetisNative.MeshGraphFits<int>(dual, nn, eptr, eind, commonNodes, default, volume, int.MaxValue))
+        {
+            long[] epart64 = new long[epart.Length], npart64 = new long[nn];
+            status = MetisNative.PartMesh<long>(dual, nn, Widen(eptr), Widen(eind), commonNodes, partCount, epart64, npart64, out objval, weights, default, tpwgts, Widen(opts), meshIsValid: true);
+            epart = Narrow(epart64);
+            npart = Narrow(npart64);
+        }
+        else
+        {
+            status = MetisNative.PartMesh<int>(dual, nn, eptr, eind, commonNodes, partCount, epart, npart, out int objval32, Narrow(weights), default, tpwgts, opts, meshIsValid: true);
+            objval = objval32;
+        }
+
+        MetisException.ThrowIfFailed(status, dual ? "METIS_PartMeshDual" : "METIS_PartMeshNodal");
+        npart.AsSpan().Replace(MetisNative.Unassigned, -1);
+        return new MeshPartition(partCount, objval, epart, npart);
+    }
+
+    public static MetisGraph MeshToGraph(MetisMesh mesh, bool dual, int commonNodes)
+    {
+        int[] eptr = mesh.RawElementOffsets, eind = mesh.RawElementNodes;
+        if (!MetisNative.MeshGraphFits<int>(dual, mesh.NodeCount, eptr, eind, commonNodes, default, volume: false, Array.MaxLength))
+        {
+            throw new InvalidOperationException($"The {(dual ? "dual" : "nodal")} graph of this mesh has more than {Array.MaxLength} adjacency entries, which do not fit in a .NET array.");
+        }
+
+        MetisStatus status = MetisNative.MeshToGraph<int>(dual, mesh.NodeCount, eptr, eind, commonNodes, out int[] xadj, out int[] adjncy, numflag: 0, meshIsValid: true);
+        MetisException.ThrowIfFailed(status, dual ? "METIS_MeshToDual" : "METIS_MeshToNodal");
+
+        // METIS makes a valid graph: every edge in both directions, once, and no self-loops.
+        return new MetisGraph(xadj.Length - 1, constraintCount: 1, xadj, adjncy, mesh.VertexWeights(dual), edgeWeights: null, mesh.WeightsNeed64Bit(dual));
     }
 
     public static GraphOrdering NodeND(MetisGraph graph, OrderingOptions? options)
@@ -205,6 +243,30 @@ internal static class MetisCalls
         // The graph arrays are always 0-based.
         options[(int)MetisOption.Numbering] = 0;
     }
+
+    private static void SetPartitionOptions(Span<int> opts, PartitionOptions? options)
+    {
+        if (options is null)
+        {
+            return;
+        }
+
+        if (options.Objective is { } objective)
+        {
+            opts[(int)MetisOption.ObjType] = (int)(objective == PartitionObjective.CommunicationVolume ? MetisObjective.Vol : MetisObjective.Cut);
+        }
+
+        Set(opts, MetisOption.UFactor, options.UFactor);
+        Set(opts, MetisOption.Seed, options.Seed);
+        Set(opts, MetisOption.NIter, options.Iterations);
+        Set(opts, MetisOption.NCuts, options.Attempts);
+        Set(opts, MetisOption.Contig, options.Contiguous);
+        Set(opts, MetisOption.MinConn, options.MinimizeConnectivity);
+        Set(opts, MetisOption.CType, (int?)options.Coarsening);
+        Set(opts, MetisOption.IPType, (int?)options.InitialPartitioning);
+    }
+
+    private static float[]? ToArray(IReadOnlyList<float>? values) => values is null ? null : [.. values];
 
     private static void Set(Span<int> options, MetisOption option, int? value)
     {

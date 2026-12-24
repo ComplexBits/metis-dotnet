@@ -25,6 +25,12 @@ internal abstract class NativeCalls<T>
 
     public abstract MetisStatus NodeND(T[] xadj, T[] adjncy, T[] perm, T[] iperm, T[]? vwgt = null, T[]? options = null);
 
+    public abstract MetisStatus PartMesh(
+        bool dual, int nn, T[] eptr, T[] eind, int ncommon, int nparts, T[] epart, T[] npart, out T objval,
+        T[]? vwgt = null, T[]? vsize = null, float[]? tpwgts = null, T[]? options = null);
+
+    public abstract MetisStatus MeshToGraph(bool dual, int nn, T[] eptr, T[] eind, int ncommon, out T[] xadj, out T[] adjncy, int numflag = 0);
+
     public abstract MetisStatus SetDefaultOptions(T[] options);
 
     public T[] DefaultOptions()
@@ -60,6 +66,16 @@ internal sealed class Int32Calls : NativeCalls<int>
     public override MetisStatus NodeND(int[] xadj, int[] adjncy, int[] perm, int[] iperm, int[]? vwgt, int[]? options)
         => MetisNative.NodeND(xadj, adjncy, perm, iperm, vwgt, options);
 
+    public override MetisStatus PartMesh(
+        bool dual, int nn, int[] eptr, int[] eind, int ncommon, int nparts, int[] epart, int[] npart, out int objval,
+        int[]? vwgt, int[]? vsize, float[]? tpwgts, int[]? options) => dual
+        ? MetisNative.PartMeshDual(nn, eptr, eind, ncommon, nparts, epart, npart, out objval, vwgt, vsize, tpwgts, options)
+        : MetisNative.PartMeshNodal(nn, eptr, eind, nparts, epart, npart, out objval, vwgt, vsize, tpwgts, options);
+
+    public override MetisStatus MeshToGraph(bool dual, int nn, int[] eptr, int[] eind, int ncommon, out int[] xadj, out int[] adjncy, int numflag) => dual
+        ? MetisNative.MeshToDual(nn, eptr, eind, ncommon, out xadj, out adjncy, numflag)
+        : MetisNative.MeshToNodal(nn, eptr, eind, out xadj, out adjncy, numflag);
+
     public override MetisStatus SetDefaultOptions(int[] options) => MetisNative.SetDefaultOptions(options);
 }
 
@@ -75,6 +91,16 @@ internal sealed class Int64Calls : NativeCalls<long>
 
     public override MetisStatus NodeND(long[] xadj, long[] adjncy, long[] perm, long[] iperm, long[]? vwgt, long[]? options)
         => MetisNative.NodeND(xadj, adjncy, perm, iperm, vwgt, options);
+
+    public override MetisStatus PartMesh(
+        bool dual, int nn, long[] eptr, long[] eind, int ncommon, int nparts, long[] epart, long[] npart, out long objval,
+        long[]? vwgt, long[]? vsize, float[]? tpwgts, long[]? options) => dual
+        ? MetisNative.PartMeshDual(nn, eptr, eind, ncommon, nparts, epart, npart, out objval, vwgt, vsize, tpwgts, options)
+        : MetisNative.PartMeshNodal(nn, eptr, eind, nparts, epart, npart, out objval, vwgt, vsize, tpwgts, options);
+
+    public override MetisStatus MeshToGraph(bool dual, int nn, long[] eptr, long[] eind, int ncommon, out long[] xadj, out long[] adjncy, int numflag) => dual
+        ? MetisNative.MeshToDual(nn, eptr, eind, ncommon, out xadj, out adjncy, numflag)
+        : MetisNative.MeshToNodal(nn, eptr, eind, out xadj, out adjncy, numflag);
 
     public override MetisStatus SetDefaultOptions(long[] options) => MetisNative.SetDefaultOptions(options);
 }
