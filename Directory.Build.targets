@@ -1,9 +1,18 @@
 <Project>
 
+  <!-- Every package has the Apache-2.0 license and a README: the main package the one of the repository, the others their own. -->
+  <ItemGroup Condition="'$(IsPackable)' == 'true'">
+    <None Include="$(RepoRoot)LICENSE" Pack="true" PackagePath="" Visible="false" />
+    <None Include="$(RepoRoot)README.md" Pack="true" PackagePath="" Visible="false" Condition="'$(IsMetisPackageProject)' == 'true'" />
+    <!-- Pack runs without the SDK's default items, so an Update would find nothing there. -->
+    <None Remove="README.md" />
+    <None Include="README.md" Pack="true" PackagePath="" Condition="'$(IsMetisPackageProject)' != 'true'" />
+  </ItemGroup>
+
   <!--
-    Packaging for src/Metis: one NuGet package with the managed assembly for every target framework,
-    the native METIS libraries for every supported RID under runtimes/<rid>/native/, the Apache-2.0 license,
-    the METIS and GKlib Apache-2.0 notices, and the README.
+    Packaging for src/Metis: besides the managed assembly for every target framework, its package has the
+    native METIS libraries for every supported RID under runtimes/<rid>/native/, and the METIS and GKlib
+    Apache-2.0 notices.
   -->
   <ItemGroup Condition="'$(IsMetisPackageProject)' == 'true'">
     <!-- RIDs the package must contain, and the file names METIS has on each (32-bit and 64-bit integers). -->
@@ -20,9 +29,7 @@
     <MetisNativeRuntime Include="osx-arm64" NativeFile="libmetis.dylib" />
     <MetisNativeRuntime Include="osx-arm64" NativeFile="libmetis64.dylib" />
 
-    <None Include="$(RepoRoot)LICENSE" Pack="true" PackagePath="" Visible="false" />
     <None Include="$(RepoRoot)THIRD-PARTY-NOTICES.txt" Pack="true" PackagePath="" Visible="false" />
-    <None Include="$(RepoRoot)README.md" Pack="true" PackagePath="" Visible="false" />
 
     <!-- Every native library that is present. NuGet appends the <rid>/native/ part of the path (RecursiveDir). -->
     <None Include="$(MetisNativeRuntimesDir)**/native/*" Exclude="$(MetisNativeRuntimesDir)**/*.pdb"

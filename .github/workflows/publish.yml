@@ -1,15 +1,20 @@
-# Publishes the Metis.Net package to nuget.org when a version tag such as v1.2.3 is pushed.
+# Publishes Metis.Net and the other packages in src/ to nuget.org when a version tag such as v1.2.3 is
+# pushed. They all get that version.
 #
 # It runs the whole CI workflow first (native builds, pack, tests on every OS), so nothing is
-# published unless the exact package being pushed passed its tests everywhere.
+# published unless the exact packages being pushed passed their tests everywhere.
 #
 # One-time setup:
 #   1. On nuget.org, under your account's Trusted Publishing page, add a policy for
 #      repository owner "ComplexBits", repository "metis-dotnet" and workflow file "publish.yml".
+#      Select the scope "Push new packages and package versions", and enter two glob patterns, so that
+#      the policy covers every package in src/, also ones added later: Metis.Net and Metis.Net.*
 #      For a private repository the policy must be used within 7 days of creating it, after which
 #      it stays active.
 #   2. In this repository's settings, under Secrets and variables > Actions > Variables, add
 #      NUGET_USER holding your nuget.org user name (not the e-mail address).
+#   If nuget.org refuses one of the packages, correct the policy and re-run the failed job. It skips the
+#   packages that are already there.
 #   To require an approval before each release, create a GitHub environment, add
 #   "environment: <name>" to the publish job, and put the same name in the nuget.org policy.
 # The actions in all workflows are pinned to commits, because this job can publish and create releases,
@@ -44,7 +49,7 @@ jobs:
         with:
           dotnet-version: 10.0.x
 
-      - name: Download the package
+      - name: Download the packages
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: nuget-packages
@@ -57,7 +62,7 @@ jobs:
           user: ${{ vars.NUGET_USER }}
 
       - name: Push to nuget.org
-        # The .snupkg next to the .nupkg is pushed to the symbol server at the same time.
+        # The .snupkg next to each .nupkg is pushed to the symbol server at the same time.
         run: >
           dotnet nuget push "artifacts/packages/*.nupkg"
           --api-key "${{ steps.nuget-login.outputs.NUGET_API_KEY }}"
@@ -69,8 +74,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         # The release notes from Directory.Build.props come first, then GitHub's list of pull requests.
+        # All packages have the same notes.
         run: |
-          notes="$(unzip -p artifacts/packages/*.nupkg '*.nuspec' | python3 -c '
+          notes="$(unzip -p "artifacts/packages/Metis.Net.${TAG#v}.nupkg" '*.nuspec' | python3 -c '
           import sys, xml.etree.ElementTree as xml
           print(xml.parse(sys.stdin.buffer).find(".//{*}releaseNotes").text.strip())')"
           gh release create "$TAG" artifacts/packages/* \

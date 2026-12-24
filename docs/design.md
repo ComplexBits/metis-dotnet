@@ -38,6 +38,20 @@ Why the library is built the way it is. The [README](../README.md) explains how 
   the native `metis.dll`, because Windows file names ignore case.
 - **Mesh functions are left out.** They can be added in the same way when someone needs them.
 
+## Integration packages
+
+- **One package for each library.** `Metis.Net` depends on nothing, and nobody has to download a library
+  they don't use. All packages have the same version and are released together, so an integration package
+  always has a `Metis.Net` that it was tested with.
+- **They use only the public API of `Metis.Net`.** NuGet can combine an integration package with a newer
+  `Metis.Net`, where internal code may have changed.
+- **Their types are in the namespace `Metis`.** One `using` is enough. A namespace such as
+  `Metis.QuikGraph` would also hide QuikGraph's own namespace from all code in a `Metis` namespace.
+- **QuikGraph: weights of parallel edges are added up.** QuikGraph allows several edges between two vertices,
+  and edges in both directions, but METIS allows one. With the sum, the edge cut is the total weight of the
+  QuikGraph edges between parts. `MetisGraphBuilder` instead treats a repeated edge as the same edge.
+- **QuikGraph: self-loops are left out, not rejected.** QuikGraph allows them and no partition can cut them.
+
 ## Native library
 
 - **One package with every platform and both integer widths.** Each platform gets two files, `metis` and

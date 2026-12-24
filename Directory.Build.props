@@ -11,11 +11,15 @@
     <ContinuousIntegrationBuild Condition="'$(GITHUB_ACTIONS)' == 'true'">true</ContinuousIntegrationBuild>
   </PropertyGroup>
 
-  <!-- src/Metis is the only project that produces a NuGet package. -->
+  <!--
+    Every project in src/ produces a NuGet package, and all of them are released together with the same
+    version. src/Metis is the main package, with the native libraries. The others connect it to another
+    library, are named after their package ID, and set their own Description and PackageTags.
+  -->
   <PropertyGroup>
     <IsMetisPackageProject Condition="'$(MSBuildProjectName)' == 'Metis'">true</IsMetisPackageProject>
     <IsPackable>false</IsPackable>
-    <IsPackable Condition="'$(IsMetisPackageProject)' == 'true'">true</IsPackable>
+    <IsPackable Condition="$(MSBuildProjectDirectory.StartsWith('$(RepoRoot)src'))">true</IsPackable>
     <!--
       The managed assembly is Metis.Net.dll, not Metis.dll: Windows file names ignore case, so
       Metis.dll would collide with the native metis.dll wherever both land in one folder (local
@@ -31,10 +35,11 @@
   </PropertyGroup>
 
   <!--
-    What changed in this version for users of the package. Rewrite it with every new version.
-    nuget.org shows it as plain text, and publish.yml puts it at the top of the GitHub release.
+    What changed in this version for users of the packages. Rewrite it with every new version.
+    nuget.org shows it as plain text with every package, and publish.yml puts it at the top of the
+    GitHub release.
   -->
-  <PropertyGroup Condition="'$(IsMetisPackageProject)' == 'true'">
+  <PropertyGroup Condition="'$(IsPackable)' == 'true'">
     <PackageReleaseNotes>
 The same seed now gives the same result on every platform. Because of this, results change on Windows, and on arm64 also on Linux and macOS: a seed can give another partition or ordering there than in 0.1.1, and so can a call without a seed. Results on x64 Linux and macOS stay the same.
 
@@ -44,18 +49,22 @@ The same seed now gives the same result on every platform. Because of this, resu
     </PackageReleaseNotes>
   </PropertyGroup>
 
-  <!-- NuGet package metadata. -->
+  <!-- NuGet package metadata of the main package. -->
   <PropertyGroup Condition="'$(IsMetisPackageProject)' == 'true'">
     <PackageId>Metis.Net</PackageId>
-    <Authors>Ondrej Svitek</Authors>
-    <Copyright>Copyright (c) 2026 Ondrej Svitek</Copyright>
     <Description>Unofficial .NET bindings for METIS, the serial graph partitioning and fill-reducing matrix ordering library from the Karypis Lab. Ships native METIS builds with 32-bit and 64-bit integers for Windows, Linux and macOS (x64 and arm64), and a friendly API that builds CSR graphs from adjacency lists.</Description>
     <PackageTags>metis;graph;partitioning;graph-partitioning;mesh;nested-dissection;fill-reducing;ordering;sparse;csr</PackageTags>
+  </PropertyGroup>
+
+  <!-- NuGet package metadata that all packages share. -->
+  <PropertyGroup Condition="'$(IsPackable)' == 'true'">
+    <Authors>Ondrej Svitek</Authors>
+    <Copyright>Copyright (c) 2026 Ondrej Svitek</Copyright>
     <PackageProjectUrl>https://github.com/ComplexBits/metis-dotnet</PackageProjectUrl>
     <!--
-      The managed code and the bundled native METIS and GKlib code are all Apache-2.0. GKlib's
-      glibc-derived sort header (gk_mksort.h), which upstream marks LGPL-2.1-or-later, is described
-      in THIRD-PARTY-NOTICES.txt.
+      The managed code and the native METIS and GKlib code in the main package are all Apache-2.0.
+      GKlib's glibc-derived sort header (gk_mksort.h), which upstream marks LGPL-2.1-or-later, is
+      described in THIRD-PARTY-NOTICES.txt.
     -->
     <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
     <PackageRequireLicenseAcceptance>false</PackageRequireLicenseAcceptance>
@@ -63,7 +72,7 @@ The same seed now gives the same result on every platform. Because of this, resu
   </PropertyGroup>
 
   <!-- XML docs, SourceLink (built into the .NET 8+ SDK for GitHub) and symbol packages. -->
-  <PropertyGroup Condition="'$(IsMetisPackageProject)' == 'true'">
+  <PropertyGroup Condition="'$(IsPackable)' == 'true'">
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <!-- Missing XML docs stay warnings so they don't break the build. -->
     <WarningsNotAsErrors>$(WarningsNotAsErrors);CS1591</WarningsNotAsErrors>

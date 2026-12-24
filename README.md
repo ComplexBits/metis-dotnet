@@ -104,6 +104,15 @@ ReadOnlySpan<int> perm = ordering.Permutation;
 ReadOnlySpan<int> iperm = ordering.InversePermutation;
 ```
 
+## Packages for other libraries
+
+These packages convert the types of another library, so you don't have to number the vertices and build the
+arrays yourself. Each one also installs `Metis.Net`.
+
+| Package | What it does |
+| --- | --- |
+| [Metis.Net.QuikGraph](https://github.com/ComplexBits/metis-dotnet/tree/main/src/Metis.Net.QuikGraph) | Partitions [QuikGraph](https://github.com/KeRNeLith/QuikGraph) graphs, and gives the part of each of your own vertices. |
+
 ## Samples
 
 [samples/](https://github.com/ComplexBits/metis-dotnet/tree/main/samples) has small console apps:
@@ -165,14 +174,14 @@ Requires the .NET 10 SDK (and the .NET 8 runtime to run the `net8.0` tests).
 dotnet test --project tests/Metis.Tests
 ```
 
-CI builds the native libraries, packs one package with all of them, and runs the tests and the samples
-with that package on every supported platform. To test a package locally, with the native libraries of
-your machine only:
+CI builds the native libraries, packs `Metis.Net` with all of them and the other packages in `src/`, and
+runs the tests and the samples with those packages on every supported platform. To test the main package
+locally, with the native libraries of your machine only:
 
 ```shell
 dotnet pack src/Metis -c Release -o artifacts/packages -p:Version=0.1.0-local.1 -p:AllowMissingNativeRuntimes=true
 dotnet test --project tests/Metis.Tests -c Release -p:MetisPackageVersion=0.1.0-local.1
 ```
 
-Pushing a tag such as `v1.2.3` runs the same build and tests and publishes `Metis.Net` 1.2.3 to
+Pushing a tag such as `v1.2.3` runs the same build and tests and publishes version 1.2.3 of all packages to
 nuget.org (see [.github/workflows/publish.yml](https://github.com/ComplexBits/metis-dotnet/blob/main/.github/workflows/publish.yml)).
