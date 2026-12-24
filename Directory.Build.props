@@ -86,6 +86,17 @@ Metis.Net now splits meshes and works on Alpine Linux, and there are two new pac
     <SymbolPackageFormat>snupkg</SymbolPackageFormat>
   </PropertyGroup>
 
+  <!--
+    Packing fails when the package breaks code that uses it: when the public API of the two target
+    frameworks does not fit together, or lacks something that the release in
+    PackageValidationBaselineVersion has. CI sets that version (see eng/baseline-version.sh).
+    Renamed parameters count too, because they break calls with named arguments.
+  -->
+  <PropertyGroup Condition="'$(IsPackable)' == 'true'">
+    <EnablePackageValidation>true</EnablePackageValidation>
+    <ApiCompatEnableRuleCannotChangeParameterName>true</ApiCompatEnableRuleCannotChangeParameterName>
+  </PropertyGroup>
+
   <!-- Where the native METIS builds live: runtimes/<rid>/native/<file>, as produced by .github/workflows/native.yml. -->
   <PropertyGroup>
     <MetisNativeRuntimesDir Condition="'$(MetisNativeRuntimesDir)' == ''">$(RepoRoot)runtimes/</MetisNativeRuntimesDir>

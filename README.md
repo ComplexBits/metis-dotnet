@@ -267,5 +267,16 @@ dotnet pack src/Metis -c Release -o artifacts/packages -p:Version=0.1.0-local.1 
 dotnet test --project tests/Metis.Tests -c Release -p:MetisPackageVersion=0.1.0-local.1
 ```
 
+CI also compares the public API of each package with its last release on nuget.org, and fails when a change
+would break existing code. If the change is on purpose, allow it with the command below, and commit the
+`CompatibilitySuppressions.xml` that it writes next to the project. Delete the file after the next release,
+when CI calls it unnecessary.
+
+```shell
+# X.Y.Z is the last release.
+dotnet pack src/Metis -c Release -o artifacts/packages -p:AllowMissingNativeRuntimes=true \
+  -p:PackageValidationBaselineVersion=X.Y.Z -p:ApiCompatGenerateSuppressionFile=true
+```
+
 Pushing a tag such as `v1.2.3` runs the same build and tests and publishes version 1.2.3 of all packages to
 nuget.org (see [.github/workflows/publish.yml](https://github.com/ComplexBits/metis-dotnet/blob/main/.github/workflows/publish.yml)).
