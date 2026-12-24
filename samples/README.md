@@ -8,6 +8,7 @@ image. The images are [below](#what-you-get).
 | [PartitionGrid](PartitionGrid/Program.cs) | Start here. Splits a grid into equal parts with `PartitionRecursive` and `PartitionKway`, and compares both with a simple split. |
 | [BalanceServers](BalanceServers/Program.cs) | Places services on servers of different sizes. Balances CPU and memory at the same time, and keeps services that talk a lot together. |
 | [PartitionMesh](PartitionMesh/Program.cs) | Splits a triangle mesh for parallel computing with `MetisMesh`, and keeps every part in one piece. |
+| [PartitionMesh3D](PartitionMesh3D/Program.cs) | Splits a solid gear, a mesh of tetrahedra, in the two ways that `MetisMesh` has: equal numbers of tetrahedra, or equal numbers of points. |
 | [ClusterMesh](ClusterMesh/Program.cs) | Prepares a mesh so that near parts can be drawn finely and far parts coarsely, with no gaps in between, like Nanite in Unreal Engine 5. Splits the triangles into clusters and the clusters into groups. |
 | [OrderMatrix](OrderMatrix/Program.cs) | Reorders sparse matrices with `ComputeOrdering`, and counts how much smaller their Cholesky factors get. |
 | [PartitionRoads](PartitionRoads/Program.cs) | Splits the real road network of Budapest, from OpenStreetMap, into cells for a route planner. Reads the OSM file, builds the graph, and draws the cells as a map. |
@@ -78,6 +79,26 @@ seeds give 2030, and dealing the services out in turn sends 4090.
 Draws this plate with a hole, split into 6 parts of about 450 triangles each:
 
 <img src="PartitionMesh/mesh.svg" width="400" alt="A square plate with a round hole, made of small triangles and split into 6 coloured parts around the hole">
+
+### PartitionMesh3D
+
+Splits a gear of 38400 tetrahedra into 8 parts. On the right, the same parts are pulled away from each other, to
+show the inside. The black faces are where two parts touch:
+
+<img src="PartitionMesh3D/gear.svg" width="800" alt="A gear with slanted teeth in 8 colours, whole on the left. On the right, its 8 parts are pulled apart, with black faces where they touched each other.">
+
+The image shows the parts from `PartitionDual`. The sample compares them with those from `PartitionNodal`:
+
+```text
+8 parts         tetrahedra per part  points per part  faces cut  lines cut
+PartitionDual          4773 to 4856     1012 to 1027       1383       2986
+PartitionNodal         4782 to 4810     1019 to 1021       2070       2908
+```
+
+Each one keeps something else small. `PartitionDual` balances the tetrahedra and cuts few of the faces between
+them, for work that is done for every tetrahedron. `PartitionNodal` balances the points and cuts few of the lines
+between them, for work that is done for every point. The points of this mesh are spread evenly, so here both
+ways balance both.
 
 ### ClusterMesh
 
